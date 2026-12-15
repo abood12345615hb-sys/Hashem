@@ -111,13 +111,6 @@ html.dark {
   /* مدخلات التاريخ على iOS/Android: محاذاة وارتفاع موحّد */
   input[type='date'], input[type='month'], input[type='time'] { min-height: 2.75rem; text-align: start; }
   input[type='date']::-webkit-date-and-time-value { text-align: start; }
-  /* نص التاريخ الأصلي مخفي، وتعرضه DateInput بصيغة yyyy/mm/dd */
-  input.date-input { color: transparent; }
-  /* عند الكتابة بلوحة المفاتيح على اللابتوب يظهر الحقل الأصلي */
-  @media (pointer: fine) {
-    input.date-input:focus { color: inherit; }
-    input.date-input:focus + .date-text { display: none; }
-  }
   input[type='date'], input[type='month'], input[type='time'], input[type='datetime-local'], .num, .ltr-date { direction: ltr; unicode-bidi: isolate; }
   td[data-col-type='date'], .report-date { direction: ltr; unicode-bidi: isolate; text-align: start; }
 }
@@ -318,3 +311,34 @@ html.dark .hover\:bg-red-800:hover { background-color: #b73d37; }
 html.dark .bg-emerald-700 { background-color: #1f9a6d; }
 html.dark .hover\:bg-emerald-800:hover { background-color: #1a8760; }
 html.dark .btn.bg-red-700, html.dark .btn.bg-emerald-700 { color: #fff; }
+
+/* حقول الخطابات الرسمية: بخط منقّط داخل النص (تبقى بيضاء بنص أسود في الوضعين) */
+.letter-blank { background: transparent; color: #000; border: 0; border-bottom: 1px dotted #000; border-radius: 0; padding: 0 .3em; text-align: center; font: inherit; font-weight: 700; outline: none; max-width: 100%; }
+.letter-blank:focus { border-bottom: 2px solid #c9a24b; background: rgba(201,162,75,.08); }
+.letter-area { display: block; width: 100%; text-align: start; border: 1px dotted #000; border-radius: .3em; padding: .3em .6em; resize: none; font-weight: 500; }
+select.letter-blank { appearance: none; }
+html.dark .letter-blank { color-scheme: light; }
+
+/* ───── حقل التاريخ الموحّد (DateInput) ─────
+   النص الأصلي للمتصفح يجب أن يُخفى تماماً وتعرض DateInput بدلاً منه yyyy/mm/dd.
+   تُكتب القواعد خارج @layer مع !important لتتغلب على لون .input، وتشمل عناصر الحقل الداخلية
+   (شهر/يوم/سنة) التي يلوّنها كروم أندرويد بنفسه خاصة مع color-scheme الداكن، وإلا ظهر النصان متداخلين. */
+input.date-input:not(:focus),
+input.date-input:not(:focus)::-webkit-datetime-edit,
+input.date-input:not(:focus)::-webkit-datetime-edit-fields-wrapper,
+input.date-input:not(:focus)::-webkit-datetime-edit-text,
+input.date-input:not(:focus)::-webkit-datetime-edit-month-field,
+input.date-input:not(:focus)::-webkit-datetime-edit-day-field,
+input.date-input:not(:focus)::-webkit-datetime-edit-year-field,
+input.date-input:not(:focus)::-webkit-date-and-time-value {
+  color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
+}
+/* على الشاشات الدقيقة (لابتوب) عند التركيز بلوحة المفاتيح يظهر الحقل الأصلي بدل النص المعروض */
+@media (pointer: fine) {
+  input.date-input:focus + .date-text { display: none; }
+}
+@media (pointer: coarse) {
+  /* الجوال: لا نُظهر الحقل الأصلي أبداً (منتقي النظام يفتح عند اللمس) */
+  input.date-input:focus { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+  input.date-input:focus::-webkit-datetime-edit { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+}

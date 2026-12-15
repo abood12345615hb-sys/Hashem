@@ -69,12 +69,25 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (data) setF({ ...f, ...data }) }, [data]) // eslint-disable-line
 
-  const upload = async (file: File) => {
-    const path = `logo/${crypto.randomUUID()}.${file.name.split('.').pop()}`
-    const { error } = await supabase.storage.from('product-images').upload(path, file)
-    if (error) return toast.error(errMsg(error))
-    setF((s: any) => ({ ...s, logo_url: supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl }))
+  /** يحفظ الشعار في جدول company_profile فوراً (لا ينتظر زر «حفظ») ليظهر في كل أجزاء النظام وشاشة الدخول وعلى كل الأجهزة */
+  const persistLogo = async (url: string | null) => {
+    const res = data?.id
+      ? await supabase.from('company_profile').update({ logo_url: url }).eq('id', data.id)
+      : await supabase.from('company_profile').insert({ name: f.name || 'هاشم للطيب والعطور', logo_url: url })
+    if (res.error) { toast.error(errMsg(res.error)); return false }
+    setF((s: any) => ({ ...s, logo_url: url ?? '' }))
+    saveBrandingCache({ name: f.name || data?.name, logo_url: url })
+    ;['company', 'company-full', 'branding'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+    return true
   }
+  const upload = async (file: File) => {
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+    const path = `logo/${crypto.randomUUID()}.${ext}`
+    const { error } = await supabase.storage.from('product-images').upload(path, file, { contentType: file.type || undefined })
+    if (error) return toast.error(errMsg(error))
+    if (await persistLogo(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)) toast.success('تم حفظ الشعار وتطبيقه في كل أجزاء النظام وشاشة الدخول')
+  }
+  const removeLogo = async () => { if (await persistLogo(null)) toast.success('تمت إزالة الشعار') }
   const save = async () => {
     setBusy(true)
     const payload = {
@@ -94,7 +107,10 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
     <div className="card space-y-5 p-6">
       <h3 className="font-bold text-brand-800">بيانات الشركة</h3>
       {canEdit
-        ? <DropZone accept="image/*" label="شعار الشركة" hint="يظهر في الفواتير وشاشة الدخول" previewUrl={f.logo_url} onChange={(file) => file && upload(file)} compact />
+        ? <div className="space-y-2">
+            <DropZone accept="image/*" label="شعار الشركة" hint="يُحفظ فور الرفع ويظهر في الفواتير والتقارير والقائمة الجانبية وشاشة الدخول" previewUrl={f.logo_url} onChange={(file) => file && upload(file)} compact />
+            {f.logo_url && <Button variant="ghost" size="sm" onClick={removeLogo}>إزالة الشعار</Button>}
+          </div>
         : (f.logo_url && <img src={f.logo_url} className="h-20 rounded-2xl border border-cream-300 bg-surface object-contain p-2" alt="" />)}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="اسم الشركة (التجاري)" hint="يظهر على الفاتورة واسم المستلم عند التحويل"><Input disabled={!canEdit} value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

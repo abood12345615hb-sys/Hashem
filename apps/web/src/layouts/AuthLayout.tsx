@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { useBranding } from '@/hooks/useLookups'
 import { LangToggle } from '@/components/shared/LangToggle'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
+import { CompanyMark } from '@/components/shared/CompanyMark'
 
 /** شاشة الدخول: منصّة داكنة بزخرفة النجمة الثمانية (الخاتم) ترتسم مرة واحدة عند الفتح، ونموذج على سطح هادئ.
  *  اللوحة الداكنة ثابتة في الوضعين؛ جهة النموذج تتبع الوضع. */
@@ -33,9 +34,6 @@ export function AuthLayout() {
   const { data: company } = useBranding()
   const name = company?.name || 'هاشم للطيب والعطور'
   useEffect(() => { document.title = name }, [name])
-  const mark = company?.logo_url
-    ? <img src={company.logo_url} className="h-full w-full rounded-[inherit] bg-white object-contain p-1" alt="" />
-    : <span>{name.trim().charAt(0)}</span>
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
@@ -46,7 +44,7 @@ export function AuthLayout() {
         <div className="pointer-events-none absolute inset-y-0 start-0 w-px bg-gradient-to-b from-transparent via-gold-500/50 to-transparent" />
 
         <header className="relative flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-gold-300 to-gold-600 text-2xl font-bold text-brand-950 shadow-gold">{mark}</div>
+          <CompanyMark className="h-12 w-12 rounded-xl text-2xl" fallback={name.trim().charAt(0)} />
           <span className="text-sm font-semibold tracking-wide text-gold-300">{name}</span>
         </header>
 
@@ -75,7 +73,7 @@ export function AuthLayout() {
         </div>
         <div className="w-full max-w-xl pt-10 lg:pt-0">
           <div className="mb-7 text-center lg:hidden">
-            <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gold-300 to-gold-600 text-3xl font-bold text-brand-950 shadow-gold">{mark}</div>
+            <CompanyMark className="mx-auto mb-3 h-16 w-16 rounded-2xl text-3xl" fallback={name.trim().charAt(0)} />
             <h1 className="text-2xl font-bold text-brand-800">{name}</h1>
           </div>
           <div className="card p-6 shadow-lux sm:p-9">

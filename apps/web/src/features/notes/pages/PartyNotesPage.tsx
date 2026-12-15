@@ -149,7 +149,7 @@ export default function PartyNotesPage() {
         {view && (
           <div className="space-y-3 text-sm">
             <div id="report-print" className="space-y-2">
-              <div className="text-center"><div className="text-lg font-bold text-brand-800">{company?.name}</div>
+              <div className="text-center">{company?.logo_url && <img src={company.logo_url} alt="" className="mx-auto mb-1 h-12 object-contain" />}<div className="text-lg font-bold text-brand-800">{company?.name}</div>
                 <div className="font-bold">{KIND[`${view.party_type}:${view.note_type}`]?.label}</div><div className="font-mono text-xs" dir="ltr">{view.note_no}</div></div>
               <table className="w-full"><tbody className="divide-y divide-cream-200">
                 <tr><td className="py-1.5 text-brand-400">التاريخ</td><td>{fmtDate(view.note_date)}</td></tr>

@@ -6,7 +6,7 @@ import {
   CalendarCheck, BookCopy, Calculator, FileBarChart, Droplets, Hourglass, PieChart, BarChart3, Building, TrendingDown,
   PackageMinus, Target, Stamp, UserCog, BadgeDollarSign, HandCoins as PayIcon, Gift, GitBranch, ShieldCheck, KeyRound,
   ScrollText, Settings, CalendarClock, FileSpreadsheet, FileSignature, Coins, StickyNote, ArrowLeftRight, FileWarning,
-  Briefcase, PiggyBank, CalendarRange, Fingerprint, Plane, type LucideIcon,
+  Briefcase, PiggyBank, CalendarRange, Fingerprint, Plane, MessageSquareWarning, type LucideIcon,
 } from 'lucide-react'
 
 /** نوع الإجراء: يحدد لون البطاقة وتصنيفها في شاشة «جميع الإجراءات» */
@@ -130,6 +130,7 @@ export const ACTION_GROUPS: ActionGroup[] = [
     { label: 'احتساب العمولات', desc: 'عمولات موظفي المبيعات للشهر', to: '/commissions', module: 'commissions', action: 'create', kind: 'create', icon: Gift },
     { label: 'تسجيل الحضور', desc: 'حضور وانصراف بضغطة، وكشف يومي للمدير', to: '/hr/attendance', module: '*', action: 'view', kind: 'create', icon: Fingerprint },
     { label: 'طلب إجازة', desc: 'طلب إجازة ومتابعة الرصيد والاعتماد', to: '/hr/leaves', module: '*', action: 'view', kind: 'create', icon: Plane },
+    { label: 'تقديم شكوى', desc: 'نموذج شكوى رسمي يُرسل للمدراء', to: '/hr/complaints', module: '*', action: 'view', kind: 'create', icon: MessageSquareWarning },
   ] },
   { title: 'الإدارة', items: [
     { label: 'إضافة فرع', desc: 'فرع أو مخزن جديد', to: '/branches', module: 'branches', action: 'create', kind: 'create', icon: GitBranch },

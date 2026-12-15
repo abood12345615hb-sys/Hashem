@@ -6,6 +6,7 @@ import { clearOfflineCache } from '@/lib/offline'
 import { Toaster } from '@/components/ui/Toaster'
 import { ConfirmHost } from '@/components/ui/ConfirmHost'
 import { InstallBanner, IosInstallHelp } from '@/components/shared/InstallApp'
+import { BrandingEffects } from '@/components/shared/BrandingEffects'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } },
@@ -26,6 +27,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       {children}
+      <BrandingEffects />
       <Toaster />
       <ConfirmHost />
       <ScannerHost />

@@ -158,7 +158,7 @@ export default function PurchaseOrdersPage() {
         </>}>
         {view && (
           <div id="report-print" className="space-y-3 text-sm">
-            <div className="text-center"><div className="text-lg font-bold text-brand-800">{company?.name}</div><div className="font-bold">أمر شراء</div><div className="font-mono text-xs" dir="ltr">{view.po_no}</div></div>
+            <div className="text-center">{company?.logo_url && <img src={company.logo_url} alt="" className="mx-auto mb-1 h-12 object-contain" />}<div className="text-lg font-bold text-brand-800">{company?.name}</div><div className="font-bold">أمر شراء</div><div className="font-mono text-xs" dir="ltr">{view.po_no}</div></div>
             <div className="grid grid-cols-2 gap-2">
               <div><span className="text-brand-400">المورد: </span><b>{view.supplier?.name}</b></div>
               <div><span className="text-brand-400">التاريخ: </span>{fmtDate(view.order_date)}</div>

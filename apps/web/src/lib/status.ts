@@ -39,6 +39,9 @@ export const AMORT_STATUS: Record<string, [string, Tone]> = { active: ['جارٍ
 export const LEAVE_STATUS: Record<string, [string, Tone]> = {
   pending: ['بانتظار الاعتماد', 'amber'], approved: ['معتمدة', 'green'], rejected: ['مرفوضة', 'red'], cancelled: ['ملغاة', 'gray'],
 }
+export const COMPLAINT_STATUS: Record<string, [string, Tone]> = {
+  pending: ['بانتظار النظر', 'amber'], reviewing: ['قيد النظر', 'blue'], resolved: ['تم الحل', 'green'], rejected: ['مرفوضة', 'red'], cancelled: ['مسحوبة', 'gray'],
+}
 export const ATTENDANCE_STATUS: Record<string, [string, Tone]> = {
   present: ['حاضر', 'green'], late: ['متأخر', 'amber'], absent: ['غائب', 'red'], leave: ['إجازة', 'blue'], holiday: ['عطلة', 'gray'],
 }
@@ -62,7 +65,7 @@ export function enumAr(v: unknown): string {
   if (!/^[a-z][a-z0-9_]*$/.test(x)) return x
   if (!_enum) {
     _enum = {}
-    ;[APPROVAL_STATUS, LEAVE_STATUS, COMMISSION_STATUS, PAYROLL_STATUS, DAMAGE_SOURCE, ATTENDANCE_STATUS, CUSTODY_STATUS, LOAN_STATUS, AMORT_STATUS, PO_STATUS, ORDER_STATUS,
+    ;[APPROVAL_STATUS, LEAVE_STATUS, COMPLAINT_STATUS, COMMISSION_STATUS, PAYROLL_STATUS, DAMAGE_SOURCE, ATTENDANCE_STATUS, CUSTODY_STATUS, LOAN_STATUS, AMORT_STATUS, PO_STATUS, ORDER_STATUS,
       POSTED_STATUS, PAY_STATUS, DOC_STATUS, SALE_STATUS, TRANSFER_STATUS, REQUEST_STATUS].forEach((m) => Object.entries(m).forEach(([k, [l]]) => { _enum![k] = l }))
     Object.entries(MOVEMENT_TYPE).forEach(([k, l]) => { _enum![k] = l })
     Object.assign(_enum, { collected: 'تم', bounced: 'مرتد', in: 'وارد', out: 'صادر', receipt: 'قبض', payment: 'صرف', active: 'نشط', inactive: 'غير نشط',

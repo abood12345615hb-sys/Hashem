@@ -123,6 +123,7 @@ const MAP: Record<string, string> = {
   PO_NOT_APPROVED: 'أمر الشراء غير معتمد',
   EXPIRY_REQUIRED: 'هذا المنتج يتطلب تاريخ انتهاء',
   INVALID_ITEM: 'بيانات أحد البنود غير صحيحة',
+  COMPLAINT_DATA_REQUIRED: 'اكتب اسم الموظف المشكو بحقه وتفاصيل الشكوى',
   NO_EMPLOYEE_LINK: 'حسابك غير مرتبط بموظف؛ اطلب من المدير ربطه من شاشة المستخدمين',
   ALREADY_CHECKED_OUT: 'سجّلت الحضور والانصراف لهذا اليوم بالفعل',
   LEAVE_OVERLAP: 'يوجد طلب إجازة آخر في نفس الفترة',

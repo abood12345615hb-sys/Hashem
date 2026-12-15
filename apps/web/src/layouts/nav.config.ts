@@ -5,7 +5,7 @@ import {
   KeyRound, ScrollText, Bell, Settings, Receipt, BadgePercent, BookOpen, BookCopy, ListTree, Calculator, FileBarChart,
   Network, BookMarked, PenLine, RefreshCw, CalendarCheck, CheckCheck, Droplets, Hourglass, PieChart, Contact,
   FileCheck, Ticket, Building, Target, SlidersHorizontal, Zap, CalendarClock, PackagePlus, FileSpreadsheet, FileSignature,
-  Coins, StickyNote, ArrowLeftRight, Globe, Tent, FileWarning, HandCoins, Briefcase, PiggyBank, CalendarRange, Fingerprint, Plane, ShieldAlert, type LucideIcon,
+  Coins, StickyNote, ArrowLeftRight, Globe, Tent, FileWarning, HandCoins, Briefcase, PiggyBank, CalendarRange, Fingerprint, Plane, MessageSquareWarning, ShieldAlert, type LucideIcon,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -108,6 +108,7 @@ export const NAV: NavGroup[] = [
     { label: 'العمولات', to: '/commissions', module: 'commissions', icon: Gift },
     { label: 'الحضور والانصراف', to: '/hr/attendance', module: '*', icon: Fingerprint },
     { label: 'الإجازات', to: '/hr/leaves', module: '*', icon: Plane },
+    { label: 'الشكاوى', to: '/hr/complaints', module: '*', icon: MessageSquareWarning },
   ] },
   { title: 'التقارير', items: [{ label: 'التقارير', to: '/reports', module: 'reports', icon: BarChart3 }] },
   { title: 'الإدارة', items: [

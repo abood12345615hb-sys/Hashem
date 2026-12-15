@@ -120,6 +120,7 @@ export const useBranding = () =>
     initialData: cachedBranding,
     initialDataUpdatedAt: 0,
     staleTime: 60_000,
+    refetchInterval: 5 * 60_000,   // الأجهزة الأخرى تلتقط الشعار الجديد تلقائياً
     retry: 1,
     queryFn: async (): Promise<Branding> => {
       const { data, error } = await supabase.rpc('fn_public_branding')

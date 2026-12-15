@@ -133,7 +133,7 @@ function ReportViewer() {
         : (
           <div id="report-print" className="card overflow-x-auto">
             <div className="border-b-2 border-gold-500 px-5 py-3">
-              <div className="flex items-center justify-between"><b className="text-brand-800">{company?.name ?? 'هاشم للطيب والعطور'}</b><span className="text-xs text-brand-400">{fmtDateTime(new Date())}</span></div>
+              <div className="flex items-center justify-between"><span className="flex items-center gap-2">{company?.logo_url && <img src={company.logo_url} alt="" className="h-10 w-10 object-contain" />}<b className="text-brand-800">{company?.name ?? 'هاشم للطيب والعطور'}</b></span><span className="text-xs text-brand-400">{fmtDateTime(new Date())}</span></div>
               <div className="text-sm font-semibold">{def.title}{!def.noDates && <span className="font-normal text-brand-400"> · من {fmtDate(run.from)} إلى {fmtDate(run.to)}</span>}</div>
               {party && <div className="mt-1 text-sm"><span className="text-brand-400">{partyLabel}: </span><b className="text-brand-800">{(party as any).name}</b>
                 {(party as any).phone && <span className="text-brand-500"> — رقم {partyLabel}: <bdi dir="ltr">{(party as any).phone}</bdi></span>}

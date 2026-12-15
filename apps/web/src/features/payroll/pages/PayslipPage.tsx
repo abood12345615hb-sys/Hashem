@@ -31,7 +31,7 @@ export default function PayslipPage() {
         <Button onClick={() => window.print()} className="no-print"><Printer className="h-4 w-4" /> طباعة</Button></>} />
       <div id="report-print" className="card mx-auto max-w-2xl p-8">
         <div className="mb-6 flex items-center justify-between border-b-2 border-gold-500 pb-4">
-          <div><div className="text-xl font-bold text-brand-800">{company?.name ?? 'هاشم للطيب والعطور'}</div><div className="text-sm text-brand-400">كشف راتب شهر {periodLabel(p.period)}</div></div>
+          <div className="flex items-center gap-3">{company?.logo_url && <img src={company.logo_url} alt="" className="h-12 w-12 object-contain" />}<div><div className="text-xl font-bold text-brand-800">{company?.name ?? 'هاشم للطيب والعطور'}</div><div className="text-sm text-brand-400">كشف راتب شهر {periodLabel(p.period)}</div></div></div>
           <StatusBadge map={PAYROLL_STATUS} value={p.status} />
         </div>
         <div className="mb-6 grid grid-cols-2 gap-3 text-sm">

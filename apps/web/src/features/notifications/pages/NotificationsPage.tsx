@@ -20,6 +20,8 @@ const refLink = (table?: string | null, id?: string | null): string | null => {
   if (table === 'approval_requests') return '/approvals'
   if (table === 'kiosk_permits') return '/kiosk-permits'
   if (table === 'gift_issues') return '/gifts'
+  if (table === 'leave_requests') return '/hr/leaves'
+  if (table === 'complaints') return '/hr/complaints'
   return null
 }
 
@@ -33,6 +35,8 @@ const TYPE_LABEL: Record<string, string> = {
   approval_decided: 'قرار اعتماد',
   request_unavailable: 'غير متوفر',
   kiosk_permit: 'إذن بوث',
+  new_leave: 'طلب إجازة',
+  new_complaint: 'شكوى',
 }
 
 export default function NotificationsPage() {

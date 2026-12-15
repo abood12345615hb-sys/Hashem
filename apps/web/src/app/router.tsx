@@ -88,6 +88,7 @@ const SalesOrdersPage = L(() => import('@/features/sales-orders/pages/SalesOrder
 const PurchaseOrdersPage = L(() => import('@/features/purchase-orders/pages/PurchaseOrdersPage'))
 const AttendancePage = L(() => import('@/features/hr/pages/AttendancePage'))
 const LeavesPage = L(() => import('@/features/hr/pages/LeavesPage'))
+const ComplaintsPage = L(() => import('@/features/hr/pages/ComplaintsPage'))
 // الموظفون
 const EmployeeProfilePage = L(() => import('@/features/employees/pages/EmployeeProfilePage'))
 const PayrollPage = L(() => import('@/features/payroll/pages/PayrollPage'))
@@ -233,6 +234,7 @@ const router = createBrowserRouter([
     // متاحة لكل موظف (تسجيل حضوره وطلب إجازاته)؛ عرض الإدارة داخل الصفحة حسب الصلاحية
     { path: '/hr/attendance', element: w(<AttendancePage />) },
     { path: '/hr/leaves', element: w(<LeavesPage />) },
+    { path: '/hr/complaints', element: w(<ComplaintsPage />) },
 
     // التقارير
     guarded('/reports', 'reports', <ReportsHubPage />),

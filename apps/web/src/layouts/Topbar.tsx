@@ -5,6 +5,7 @@ import { NotificationBell } from './NotificationBell'
 import { LangToggle } from '@/components/shared/LangToggle'
 import { InstallButton } from '@/components/shared/InstallApp'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
+import { CompanyMark } from '@/components/shared/CompanyMark'
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const profile = useAuth((s) => s.profile)
@@ -24,7 +25,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         <InstallButton />
         <NotificationBell />
         <div className="flex items-center gap-2.5 rounded-full border border-cream-300 bg-surface py-1 pe-3 ps-1 shadow-sm">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-gold-300 to-gold-600 text-sm font-bold text-brand-950">{initial}</div>
+          <CompanyMark className="h-8 w-8 rounded-full text-sm" fallback={initial} />
           <div className="hidden leading-tight sm:block">
             <div className="text-[13px] font-semibold text-brand-900">{profile?.full_name}</div>
             <div className="text-[10.5px] text-gold-700">{profile?.role.name}</div>
