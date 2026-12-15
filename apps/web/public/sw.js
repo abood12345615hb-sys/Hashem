@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
     return
   }
 
-  if (url.pathname.startsWith('/assets/') || /\.(woff2?|png|svg|ico|webmanifest)$/.test(url.pathname)) {
+  if (url.pathname.startsWith('/assets/') || /\.(woff2?|png|webp|svg|ico|webmanifest)$/.test(url.pathname)) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }

@@ -8,6 +8,7 @@ import { useAuth } from '@/store/auth.store'
 import { fmtDateTime } from '@/lib/formatters'
 import { askConfirm } from '@/store/confirm.store'
 import { Button } from '@/components/ui/Button'
+import { openStoredUrl, prepareUpload } from '@/lib/compress'
 
 /**
  * مرفقات أي مستند (سند، قيد، فاتورة خدمات، إشعار، عهدة...) — تُحفظ في مخزن «attachments» الخاص
@@ -36,14 +37,14 @@ export function Attachments({ entityType, entityId, readOnly }: { entityType: st
     setBusy(true)
     try {
       for (const file of Array.from(files)) {
-        if (file.size > 10 * 1024 * 1024) { toast.error(`الملف ${file.name} أكبر من 10 ميجابايت`); continue }
-        const ext = file.name.split('.').pop() ?? 'bin'
-        const path = `${entityType}/${entityId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
-        const up = await supabase.storage.from('attachments').upload(path, file)
+        if (file.size > 25 * 1024 * 1024) { toast.error(`الملف ${file.name} أكبر من 25 ميجابايت`); continue }
+        const pre = await prepareUpload(file) // ضغط أقصى قبل التخزين
+        const path = `${entityType}/${entityId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${pre.ext}`
+        const up = await supabase.storage.from('attachments').upload(path, pre.blob, { contentType: pre.contentType })
         if (up.error) throw up.error
         const { error } = await supabase.from('document_attachments').insert({
           entity_type: entityType, entity_id: entityId, file_path: path, file_name: file.name,
-          mime_type: file.type || null, size_bytes: file.size, uploaded_by: uid,
+          mime_type: file.type || null, size_bytes: pre.blob.size, uploaded_by: uid,
         })
         if (error) throw error
       }
@@ -60,7 +61,7 @@ export function Attachments({ entityType, entityId, readOnly }: { entityType: st
   const open = async (r: any) => {
     const { data, error } = await supabase.storage.from('attachments').createSignedUrl(r.file_path, 300)
     if (error) return toast.error(errMsg(error))
-    window.open(data.signedUrl, '_blank')
+    try { await openStoredUrl(data.signedUrl, r.file_path) } catch (e) { toast.error(errMsg(e)) }
   }
 
   const remove = async (r: any) => {

@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npx cap open android",
-    "cap:ios": "npx cap open ios"
+    "cap:ios": "npx cap open ios",
+    "i18n": "node scripts/i18n-sync.mjs --fix",
+    "i18n:check": "node scripts/i18n-sync.mjs --strict",
+    "prebuild": "node scripts/i18n-sync.mjs --fix --soft"
   },
   "dependencies": {
     "@capacitor-mlkit/barcode-scanning": "^6.0.0",

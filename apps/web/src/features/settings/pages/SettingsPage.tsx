@@ -18,6 +18,7 @@ import { FormCardSkeleton } from '@/components/ui/Skeleton'
 import { BackupTab } from '../components/BackupTab'
 import { usePosDiscountSetting, type PosDiscountMode } from '@/hooks/usePosDiscount'
 import { IDLE_KEY, type IdleSetting } from '@/components/shared/IdleLogout'
+import { prepareUpload } from '@/lib/compress'
 
 const TABS = [
   { k: 'company', l: 'بيانات الشركة', i: Building2 }, { k: 'invoice', l: 'الفواتير والطباعة', i: Printer }, { k: 'commission', l: 'العمولات', i: Calculator },
@@ -81,9 +82,9 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
     return true
   }
   const upload = async (file: File) => {
-    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
-    const path = `logo/${crypto.randomUUID()}.${ext}`
-    const { error } = await supabase.storage.from('product-images').upload(path, file, { contentType: file.type || undefined })
+    const pre = await prepareUpload(file, { maxDim: 600, targetKB: 60 })
+    const path = `logo/${crypto.randomUUID()}.${pre.ext}`
+    const { error } = await supabase.storage.from('product-images').upload(path, pre.blob, { contentType: pre.contentType, cacheControl: '31536000' })
     if (error) return toast.error(errMsg(error))
     if (await persistLogo(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)) toast.success('تم حفظ الشعار وتطبيقه في كل أجزاء النظام وشاشة الدخول')
   }

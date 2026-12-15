@@ -7,7 +7,7 @@
   "private": true,
   "main": "main.cjs",
   "scripts": {
-    "build:web": "npm --prefix ../web run build",
+    "build:web": "npm --prefix ../web run build && node ../../scripts/slim-dist.mjs ../web/dist",
     "start": "electron .",
     "dev": "npm run build:web && electron .",
     "dist": "npm run build:web && electron-builder --win --x64",
@@ -21,15 +21,40 @@
     "appId": "com.hashim.erp",
     "productName": "Hashim ERP",
     "copyright": "Hashim Perfumes",
-    "directories": { "output": "release", "buildResources": "build" },
-    "files": ["main.cjs", "preload.cjs", "package.json"],
-    "extraResources": [{ "from": "../web/dist", "to": "web", "filter": ["**/*"] }],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
-      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
       "artifactName": "HashimERP-Setup-${version}.${ext}"
     },
-    "portable": { "artifactName": "HashimERP-Portable-${version}.${ext}" },
+    "portable": {
+      "artifactName": "HashimERP-Portable-${version}.${ext}"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -38,8 +63,23 @@
       "createStartMenuShortcut": true,
       "shortcutName": "هاشم للطيب",
       "uninstallDisplayName": "هاشم للطيب",
-      "installerLanguages": ["ar_SA", "en_US"],
-      "language": "1025"
-    }
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "language": "1025",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "differentialPackage": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "compression": "maximum",
+    "asar": true,
+    "electronLanguages": [
+      "ar",
+      "en-US"
+    ],
+    "removePackageScripts": true
   }
 }

@@ -8,7 +8,7 @@ import { fmtDate } from '@/lib/formatters'
 
 const DOTS = '..........'
 const sheetStyle: React.CSSProperties = {
-  background: '#fff url(/branding/letterhead-a4.png) top center / 100% auto repeat-y', minHeight: '141.4cqw',
+  background: '#fff url(/branding/letterhead-a4.webp) top center / 100% auto repeat-y', minHeight: '141.4cqw',
   padding: '37cqw 8.5cqw 21cqw', overflowWrap: 'anywhere', fontSize: '2.2cqw', lineHeight: 2, color: '#000', textAlign: 'start',
 }
 
@@ -33,7 +33,14 @@ export function LArea({ value, onChange, editable, rows = 3 }: { value: string; 
   return <span style={{ whiteSpace: 'pre-wrap' }}>{value}</span>
 }
 
-export const LetterNote = () => <p style={{ marginTop: '1.5em', textAlign: 'center', fontSize: '.8em', color: '#333' }}>هذا الطلب إلكتروني ولا يتطلب توقيعاً أو ختماً.</p>
+export const LetterNote = () => (
+  <div style={{ marginTop: '1.8em' }}>
+    <div style={{ fontSize: '1.5em', color: '#7a5a3a', fontWeight: 500 }}>ملاحظة :</div>
+    <div style={{ marginTop: '.3em', border: '1px solid #c9a56b', borderRadius: '1em', padding: '.4em 1.2em', textAlign: 'center', fontWeight: 700, fontSize: '.85em' }}>
+      هذا الطلب إلكتروني ولا يتطلب توقيعاً أو ختماً.
+    </div>
+  </div>
+)
 
 /** شاشة كاملة: الخطاب + شريط أدوات (إرسال/طباعة/إغلاق). `render(editable)` يعيد محتوى الخطاب. */
 export function LetterModal({ title, editable, render, onClose, actions, printId }: {
@@ -61,7 +68,7 @@ export function LetterModal({ title, editable, render, onClose, actions, printId
 @media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;min-height:0!important;background:#fff!important}
 body>*:not(#${printId}){display:none!important}#${printId}{display:block;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #${printId} img{position:fixed;top:0;left:0;width:100%;height:99.8vh}#${printId} table{position:relative;width:100%}}`}</style>
-        <img src="/branding/letterhead-a4.png" alt="" />
+        <img src="/branding/letterhead-a4.webp" alt="" />
         <table>
           <thead><tr><td style={{ height: '26vh' }} /></tr></thead>
           <tfoot><tr><td style={{ height: '14vh' }} /></tr></tfoot>

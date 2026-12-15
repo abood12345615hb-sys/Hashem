@@ -89,7 +89,7 @@ export default function ManagerNotesPage() {
           </div>
           <div className="flex-1 overflow-auto p-3">
             <div className="mx-auto w-full max-w-[794px]" style={{ containerType: 'inline-size' }}>
-              <div style={{ background: '#fff url(/branding/letterhead-a4.png) top center / 100% auto repeat-y', minHeight: '141.4cqw', padding: '37cqw 8.5cqw 21cqw', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '2.2cqw', lineHeight: 1.9, color: '#000' }}>
+              <div style={{ background: '#fff url(/branding/letterhead-a4.webp) top center / 100% auto repeat-y', minHeight: '141.4cqw', padding: '37cqw 8.5cqw 21cqw', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '2.2cqw', lineHeight: 1.9, color: '#000' }}>
                 {sheet}
               </div>
             </div>
@@ -101,7 +101,7 @@ export default function ManagerNotesPage() {
 @media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;min-height:0!important;background:#fff!important}
 body>*:not(#note-print){display:none!important}#note-print{display:block;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #note-print img{position:fixed;top:0;left:0;width:100%;height:99.8vh}#note-print table{position:relative;width:100%}}`}</style>
-          <img src="/branding/letterhead-a4.png" alt="" />
+          <img src="/branding/letterhead-a4.webp" alt="" />
           <table>
             <thead><tr><td style={{ height: '26vh' }} /></tr></thead>
             <tfoot><tr><td style={{ height: '14vh' }} /></tr></tfoot>

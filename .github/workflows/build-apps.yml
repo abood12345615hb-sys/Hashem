@@ -1,51 +1,89 @@
-# بناء نسخة Windows (exe) و Android (apk) تلقائياً على GitHub
-# أضف في Settings → Secrets and variables → Actions:  VITE_SUPABASE_URL  و  VITE_SUPABASE_ANON_KEY
-# ثم: Actions → Build apps → Run workflow. الملفات الناتجة تظهر في Artifacts أسفل صفحة التشغيل.
+# بناء نسخة Windows (exe) و Android (apk) بأصغر حجم ممكن على GitHub — لا يعمل تلقائياً مع كل push.
+# التشغيل: Actions → Build apps → Run workflow  (أو وسم إصدار مثل v9.4.0)
+# Secrets المطلوبة (Settings → Secrets and variables → Actions):
+#   VITE_SUPABASE_URL , VITE_SUPABASE_ANON_KEY            ← المفتاح العام (anon) فقط، لا تضع service_role أبداً
+# اختيارية لتوقيع ثابت يسمح بتحديث التطبيق فوق النسخة القديمة:
+#   ANDROID_KEYSTORE_BASE64 , ANDROID_KEYSTORE_PASSWORD , ANDROID_KEY_ALIAS
 name: Build apps
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'ما الذي يُبنى؟'
+        type: choice
+        default: both
+        options: [both, android, windows]
   push:
     tags: ['v*']
 
+env:
+  # اختياري: يترجم أي نصوص عربية جديدة تلقائياً قبل البناء (npm prebuild → scripts/i18n-sync.mjs)
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
 jobs:
   windows-exe:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'android'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: 20, cache: npm, cache-dependency-path: 'apps/*/package-lock.json' }
       - name: Supabase env
         shell: bash
         run: |
           printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_CURRENCY_LABEL=ر.ع.\n' "${{ secrets.VITE_SUPABASE_URL }}" "${{ secrets.VITE_SUPABASE_ANON_KEY }}" > apps/web/.env
-      - run: npm --prefix apps/web install --no-audit --no-fund
+      - run: npm --prefix apps/web ci --no-audit --no-fund || npm --prefix apps/web install --no-audit --no-fund
+        shell: bash
       - run: npm --prefix apps/desktop install --no-audit --no-fund
+      # dist = بناء الويب + تقليصه (حذف woff/map) + electron-builder بضغط maximum ولغات ar/en فقط
       - run: npm --prefix apps/desktop run dist
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Size
+        shell: bash
+        run: ls -lh apps/desktop/release/*.exe
       - uses: actions/upload-artifact@v4
-        with: { name: HashimERP-Windows, path: apps/desktop/release/*.exe }
+        with: { name: HashimERP-Windows, path: apps/desktop/release/*.exe, compression-level: 0 }
 
   android-apk:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows'
     runs-on: ubuntu-latest
+    env:
+      HASHIM_KS: ${{ github.workspace }}/release.keystore
+      HASHIM_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'hashim-erp-ci' }}
+      HASHIM_KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'hashim' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: 20, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - name: Signing key
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$HASHIM_KS"
+          else
+            echo "::warning::لا يوجد ANDROID_KEYSTORE_BASE64 — أُنشئ مفتاح مؤقت. أضف المفتاح كـ Secret ليتمكن التطبيق من التحديث فوق النسخة المثبتة."
+            keytool -genkeypair -v -keystore "$HASHIM_KS" -storepass "$HASHIM_KS_PASS" -keypass "$HASHIM_KS_PASS" \
+              -alias "$HASHIM_KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Hashim Perfumes, O=Hashim, C=OM"
+          fi
       - name: Supabase env
         run: |
           printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_CURRENCY_LABEL=ر.ع.\n' "${{ secrets.VITE_SUPABASE_URL }}" "${{ secrets.VITE_SUPABASE_ANON_KEY }}" > apps/web/.env
-      - run: npm --prefix apps/web install --no-audit --no-fund
+      - run: npm --prefix apps/web ci --no-audit --no-fund || npm --prefix apps/web install --no-audit --no-fund
       - run: npm --prefix apps/web run build
+      - run: node scripts/slim-dist.mjs apps/web/dist
       - name: Capacitor Android
         working-directory: apps/web
         run: |
           [ -d android ] || npx cap add android
           node ../../scripts/patch-native.mjs
+          node ../../scripts/slim-android.mjs
           npx cap sync android
-      - name: Gradle assembleDebug
+      - name: Gradle assembleRelease (R8 + ABI splits)
         working-directory: apps/web/android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon -x lint -x lintVitalRelease -x lintVitalAnalyzeRelease
+      - name: Size
+        run: ls -lh apps/web/android/app/build/outputs/apk/release/*.apk
+      # arm64-v8a لمعظم الهواتف الحديثة، و armeabi-v7a للأجهزة القديمة
       - uses: actions/upload-artifact@v4
-        with: { name: HashimERP-Android, path: apps/web/android/app/build/outputs/apk/debug/*.apk }
+        with: { name: HashimERP-Android, path: apps/web/android/app/build/outputs/apk/release/*.apk, compression-level: 0 }

@@ -10,10 +10,14 @@ import { initI18n } from '@/lib/i18n'
 import { startDigitNormalizer } from '@/lib/digits'
 import '@/lib/pwaInstall' // يلتقط حدث beforeinstallprompt قبل تحميل الواجهة
 // الخط IBM Plex Sans Arabic مضمّن محلياً (يعمل بدون إنترنت في تطبيقات الجوال)
-import '@fontsource/ibm-plex-sans-arabic/400.css'
-import '@fontsource/ibm-plex-sans-arabic/500.css'
-import '@fontsource/ibm-plex-sans-arabic/600.css'
-import '@fontsource/ibm-plex-sans-arabic/700.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-400.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-500.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-500.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-600.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-700.css'
+import '@fontsource/ibm-plex-sans-arabic/latin-700.css'
 import '@/styles/index.css'
 import { initTheme } from '@/store/theme.store'
 

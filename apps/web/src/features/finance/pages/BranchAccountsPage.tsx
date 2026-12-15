@@ -18,6 +18,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
 import { Scale, Truck, Banknote } from 'lucide-react'
 import { DropZone } from '@/components/ui/DropZone'
+import { uploadAttachment } from '@/lib/attachments'
 
 export default function BranchAccountsPage() {
   const qc = useQueryClient()
@@ -58,10 +59,9 @@ export default function BranchAccountsPage() {
     setSaving(true)
     let attachment_url: string | null = null
     if (file) {
-      const path = `settlements/${crypto.randomUUID()}-${file.name}`
-      const up = await supabase.storage.from('attachments').upload(path, file)
+      const up = await uploadAttachment('settlements', file) // ضغط تلقائي
       if (up.error) { setSaving(false); return toast.error(errMsg(up.error)) }
-      attachment_url = path
+      attachment_url = up.path
     }
     const { error } = await supabase.from('branch_settlements').insert({
       branch_id: form.branch_id, amount, settlement_date: form.settlement_date, payment_method_id: form.payment_method_id || null,

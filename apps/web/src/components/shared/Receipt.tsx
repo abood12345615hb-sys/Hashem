@@ -68,7 +68,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
       )}
 
       {canHide && <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={noPrice} onChange={(e) => setNoPrice(e.target.checked)} /> فاتورة بدون أسعار (للتسويات)</label>}
-      {a4 && <style>{`#print-area.a4{background:#fff url(/branding/letterhead-a4.png) top center/100% auto no-repeat;aspect-ratio:210/297;padding:36% 8% 20%}
+      {a4 && <style>{`#print-area.a4{background:#fff url(/branding/letterhead-a4.webp) top center/100% auto no-repeat;aspect-ratio:210/297;padding:36% 8% 20%}
 @media print{@page{size:A4;margin:0}#print-area.a4{width:210mm!important;max-width:none;height:297mm;padding:76mm 16mm 42mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`}</style>}
       <div className={clsx('mx-auto overflow-hidden', animate && 'max-w-[330px]')}>
         <div id="print-area" style={{ width: a4 ? '190mm' : undefined }}

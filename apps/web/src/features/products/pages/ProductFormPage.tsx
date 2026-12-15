@@ -13,6 +13,7 @@ import { Field, Input, Select } from '@/components/ui/Field'
 import { DropZone } from '@/components/ui/DropZone'
 import { HeaderSkeleton, Skeleton } from '@/components/ui/Skeleton'
 import { fetchProductPrices, useCanViewCost, useCanViewWholesale } from '@/lib/costs'
+import { prepareUpload } from '@/lib/compress'
 
 const num = (label: string) => z.number({ invalid_type_error: `${label}: أدخل رقماً` }).min(0, `${label}: لا يقل عن صفر`)
 
@@ -82,9 +83,9 @@ export default function ProductFormPage() {
 
   const uploadImage = async (file: File) => {
     setUploading(true)
-    const ext = file.name.split('.').pop() || 'jpg'
-    const path = `${crypto.randomUUID()}.${ext}`
-    const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '3600' })
+    const pre = await prepareUpload(file, { maxDim: 900, targetKB: 80 })
+    const path = `${crypto.randomUUID()}.${pre.ext}`
+    const { error } = await supabase.storage.from('product-images').upload(path, pre.blob, { contentType: pre.contentType, cacheControl: '31536000' })
     setUploading(false)
     if (error) return toast.error(errMsg(error))
     setImageUrl(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)

@@ -109,7 +109,7 @@ if (fs.existsSync(resDir)) {
   }
   const bg = path.join(resDir, 'values/ic_launcher_background.xml')
   fs.mkdirSync(path.dirname(bg), { recursive: true })
-  fs.writeFileSync(bg, '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n')
+  fs.writeFileSync(bg, '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FCFBFA</color>\n</resources>\n')
   const src = path.join(brand, 'android')
   if (fs.existsSync(src)) {
     for (const d of fs.readdirSync(src)) {
