@@ -95,7 +95,7 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
       <h3 className="font-bold text-brand-800">بيانات الشركة</h3>
       {canEdit
         ? <DropZone accept="image/*" label="شعار الشركة" hint="يظهر في الفواتير وشاشة الدخول" previewUrl={f.logo_url} onChange={(file) => file && upload(file)} compact />
-        : (f.logo_url && <img src={f.logo_url} className="h-20 rounded-2xl border border-cream-300 bg-white object-contain p-2" alt="" />)}
+        : (f.logo_url && <img src={f.logo_url} className="h-20 rounded-2xl border border-cream-300 bg-surface object-contain p-2" alt="" />)}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="اسم الشركة (التجاري)" hint="يظهر على الفاتورة واسم المستلم عند التحويل"><Input disabled={!canEdit} value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="الاسم الرسمي (إنجليزي)"><Input disabled={!canEdit} dir="ltr" value={f.name_en ?? ''} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>

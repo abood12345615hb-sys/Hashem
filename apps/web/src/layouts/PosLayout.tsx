@@ -4,6 +4,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
 import { RealtimeSync } from './RealtimeSync'
 import { GlobalShortcuts } from '@/components/shared/ShortcutHelpModal'
+import { ThemeToggle } from '@/components/shared/ThemeToggle'
 
 // واجهة البيع: بدون سايدبار، بأزرار كبيرة وشاشة كاملة
 export function PosLayout() {
@@ -19,6 +20,7 @@ export function PosLayout() {
           <b className="block truncate text-sm text-gold-300">{profile?.branch.name}</b>
           <span className="block truncate text-xs">البائع: {profile?.full_name}</span>
         </div>
+        <ThemeToggle className="!text-gold-300 hover:!bg-white/10" />
         {can('gifts', 'create') && <Link to="/gifts" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-gold-500/60 px-3 py-2 text-sm text-gold-300 hover:text-gold-100"><Gift className="h-4 w-4" /> صرف هدية</Link>}
       </header>
       <main className="min-h-0 flex-1"><Outlet /></main>

@@ -111,7 +111,7 @@ export default function JournalPage() {
           {view && !view.source_type && view.status === 'posted' && !view.reversal_of && can('accounting', 'cancel') &&
             <Button variant="danger" onClick={() => reverse(view)}><RotateCcw className="h-4 w-4" /> عكس القيد</Button>}
           {view && sourceLink(view.source_type, view.source_id) &&
-            <Link to={sourceLink(view.source_type, view.source_id)!} className="btn border border-cream-400 bg-white text-brand-700"><ExternalLink className="h-4 w-4" /> المستند الأصلي</Link>}
+            <Link to={sourceLink(view.source_type, view.source_id)!} className="btn border border-cream-400 bg-surface text-brand-700"><ExternalLink className="h-4 w-4" /> المستند الأصلي</Link>}
         </>}>
         <p className="mb-3 text-sm text-brand-500">{fmtDate(view?.entry_date)} · {view?.description}</p>
         <div className="overflow-x-auto"><table className="w-full text-sm">

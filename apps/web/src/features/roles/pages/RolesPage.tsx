@@ -112,7 +112,7 @@ export default function RolesPage() {
       <div className="mb-5 flex flex-wrap gap-2">
         {roles.map((r) => (
           <button key={r.id} onClick={() => setRoleId(r.id)}
-            className={clsx('flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition', roleId === r.id ? 'border-gold-500 bg-gradient-to-br from-gold-50 to-cream-100 text-brand-800 shadow-gold' : 'border-cream-300 bg-white text-brand-500 hover:border-gold-300')}>
+            className={clsx('flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition', roleId === r.id ? 'border-gold-500 bg-gradient-to-br from-gold-50 to-cream-100 text-brand-800 shadow-gold' : 'border-cream-300 bg-surface text-brand-500 hover:border-gold-300')}>
             <ShieldCheck className="h-4 w-4" /> {r.name}
           </button>
         ))}
@@ -131,7 +131,7 @@ export default function RolesPage() {
             const c = counts?.get(u.id)
             return (
               <button key={u.id} type="button" disabled={locked} onClick={() => setEditUser(u)}
-                className="flex items-center gap-3 rounded-xl border border-cream-300 bg-white p-3 text-start transition hover:border-gold-400 hover:shadow-sm disabled:cursor-default disabled:hover:border-cream-300">
+                className="flex items-center gap-3 rounded-xl border border-cream-300 bg-surface p-3 text-start transition hover:border-gold-400 hover:shadow-sm disabled:cursor-default disabled:hover:border-cream-300">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-300 to-gold-600 font-bold text-brand-950">{(u.full_name ?? '؟').trim().charAt(0)}</div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-brand-800">{u.full_name} {!u.is_active && <span className="text-xs text-red-600">(موقوف)</span>}</div>

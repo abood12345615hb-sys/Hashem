@@ -92,7 +92,7 @@ export default function TransferDetailPage() {
   return (
     <>
       <PageHeader title={`تحويل ${t.transfer_no}`} subtitle={`${t.from_b?.name} ← ${t.to_b?.name}`}
-        actions={<><Link to="/transfers" className="btn border border-stone-300 bg-white text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+        actions={<><Link to="/transfers" className="btn border border-stone-300 bg-surface text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
           <StatusBadge map={TRANSFER_STATUS} value={t.status} /></>} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

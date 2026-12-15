@@ -85,7 +85,7 @@ export default function StockCountDetailPage() {
     <>
       <PageHeader title={`جرد ${count.count_no}`} subtitle={`${count.branch?.name} · ${filled} / ${items?.length ?? 0} بند مُدخل`}
         actions={<>
-          <Link to="/inventory/counts" className="btn border border-cream-400 bg-white text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+          <Link to="/inventory/counts" className="btn border border-cream-400 bg-surface text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
           <StatusBadge map={COUNT_STATUS} value={count.status} />
           {editable && <Button variant="secondary" loading={busy} onClick={save}><Save className="h-4 w-4" /> حفظ</Button>}
           {editable && can('stock_counts', 'approve') && <Button variant="gold" loading={busy} onClick={approve}><CheckCheck className="h-4 w-4" /> اعتماد النتيجة</Button>}

@@ -72,7 +72,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
 @media print{@page{size:A4;margin:0}#print-area.a4{width:210mm!important;max-width:none;height:297mm;padding:76mm 16mm 42mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`}</style>}
       <div className={clsx('mx-auto overflow-hidden', animate && 'max-w-[330px]')}>
         <div id="print-area" style={{ width: a4 ? '190mm' : undefined }}
-          className={clsx('mx-auto w-full bg-white leading-5', animate && 'paper-out border-x border-b border-cream-300 px-3 pb-3 shadow-md', animate && done && '!animate-none',
+          className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 px-3 pb-3 shadow-md', animate && done && '!animate-none',
             a4 ? 'a4 max-w-[560px] text-[12px]' : 'max-w-[300px] text-[12px]')}>
           <div className="text-center">
             {!a4 && <img src="/branding/receipt-header.png" alt={company?.name ?? 'هاشم للطيب'} className="mx-auto mb-1 w-full max-w-[260px]" />}

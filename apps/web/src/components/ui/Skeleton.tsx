@@ -178,7 +178,7 @@ export function AppShellSkeleton() {
         {Array.from({ length: 9 }).map((_, i) => <div key={i} className="flex items-center gap-3 px-2 py-1.5"><div className="h-5 w-5 rounded bg-white/10" /><div className={clsx('h-3.5 rounded bg-white/10', widths[i % widths.length])} /></div>)}
       </aside>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between border-b border-cream-300 bg-white/70 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-cream-300 bg-surface/70 px-4 py-3">
           <Skeleton className="h-9 w-9 !rounded-xl lg:invisible" /><div className="flex items-center gap-3"><Skeleton circle className="h-9 w-9" /><Skeleton className="h-10 w-28 !rounded-2xl" /></div>
         </div>
         <div className="px-3 py-4 sm:p-4 lg:p-6"><Skeleton className="mb-5 h-40 w-full !rounded-3xl" /><StatCardsSkeleton count={4} /></div>

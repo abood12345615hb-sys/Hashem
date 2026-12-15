@@ -364,7 +364,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       </section>
 
       {/* السلة */}
-      <aside className={`min-h-0 flex-col border-s border-cream-300 bg-white ${inPane ? (cartOpen ? 'absolute inset-0 z-30 flex' : 'hidden') : `lg:static lg:z-auto lg:flex ${cartOpen ? 'fixed inset-0 z-30 flex' : 'hidden'}`}`}>
+      <aside className={`min-h-0 flex-col border-s border-cream-300 bg-surface ${inPane ? (cartOpen ? 'absolute inset-0 z-30 flex' : 'hidden') : `lg:static lg:z-auto lg:flex ${cartOpen ? 'fixed inset-0 z-30 flex' : 'hidden'}`}`}>
         <div className="flex items-center justify-between border-b border-cream-200 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <button aria-label="العودة للمنتجات" onClick={() => setCartOpen(false)} className={`rounded-lg p-2 ${inPane ? '' : 'lg:hidden'}`}><ArrowRight className="h-5 w-5" /></button>

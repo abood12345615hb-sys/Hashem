@@ -168,7 +168,7 @@ export default function AnalyticsPage() {
           <div className="card mb-4 h-72 p-4" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={d.branches} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 6" stroke="#ecdfc2" vertical={false} />
+                <CartesianGrid strokeDasharray="3 6" stroke="rgb(var(--chart-grid))" vertical={false} />
                 <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} stroke="#8a6a44" />
                 <YAxis tickLine={false} axisLine={false} fontSize={11} stroke="#b48a58" width={56} tickFormatter={(v) => compact.format(v)} />
                 <Tooltip formatter={(v: any) => fmtMoney(v)} />
@@ -204,7 +204,7 @@ export default function AnalyticsPage() {
         <div className="card mb-4 h-72 p-4" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={yoy} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 6" stroke="#ecdfc2" vertical={false} />
+              <CartesianGrid strokeDasharray="3 6" stroke="rgb(var(--chart-grid))" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} stroke="#8a6a44" />
               <YAxis tickLine={false} axisLine={false} fontSize={11} stroke="#b48a58" width={56} tickFormatter={(v) => compact.format(v)} />
               <Tooltip formatter={(v: any) => fmtMoney(v)} />

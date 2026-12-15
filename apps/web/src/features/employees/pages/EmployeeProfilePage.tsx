@@ -39,7 +39,7 @@ export default function EmployeeProfilePage() {
   return (
     <>
       <PageHeader title={e.full_name} subtitle={`${e.job_title ?? ''} · ${e.branch?.name}`}
-        actions={<Link to="/employees" className="btn border border-cream-400 bg-white text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
+        actions={<Link to="/employees" className="btn border border-cream-400 bg-surface text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="الراتب الأساسي" value={fmtMoney(e.base_salary)} />
         <StatCard label="نسبة العمولة" value={`${e.commission_rate}%`} tone="blue" />

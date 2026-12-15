@@ -50,12 +50,12 @@ export function DropZone({ value, onChange, previewUrl, accept = 'image/*,applic
       onClick={() => !disabled && input.current?.click()}
       className={clsx('group relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-2xl border-2 border-dashed transition-all duration-200',
         compact ? 'p-3' : 'p-5', disabled && 'cursor-not-allowed opacity-50',
-        over ? 'scale-[1.015] border-gold-500 bg-gold-50 shadow-gold' : 'border-cream-400 bg-cream-50 hover:border-gold-400 hover:bg-white')}>
+        over ? 'scale-[1.015] border-gold-500 bg-gold-50 shadow-gold' : 'border-cream-400 bg-cream-50 hover:border-gold-400 hover:bg-surface')}>
       <input ref={input} type="file" hidden accept={accept} onChange={(e) => { take(e.target.files?.[0]); e.currentTarget.value = '' }} />
 
       <div style={{ transform: `translate(${pull.x}px, ${pull.y}px) scale(${over ? 1.15 : 1})`, transition: 'transform .18s ease-out' }}
         className={clsx('flex shrink-0 items-center justify-center overflow-hidden rounded-2xl shadow-sm', compact ? 'h-12 w-12' : 'h-16 w-16',
-          value || thumb ? 'bg-white ring-1 ring-cream-300' : 'tile-gold')}>
+          value || thumb ? 'bg-surface ring-1 ring-cream-300' : 'tile-gold')}>
         {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : <Kind className={clsx(compact ? 'h-5 w-5' : 'h-7 w-7', over && 'animate-bounce')} />}
       </div>
 

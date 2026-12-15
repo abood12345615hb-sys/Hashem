@@ -59,8 +59,8 @@ export default function SupplierDetailPage() {
   return (
     <>
       <PageHeader title={bal.name} subtitle={bal.phone ?? ''}
-        actions={<><Link to="/suppliers" className="btn border border-cream-400 bg-white text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
-          <Link to={`/reports/supplier_statement`} className="btn border border-cream-400 bg-white text-brand-700"><FileText className="h-4 w-4" /> كشف الحساب</Link>
+        actions={<><Link to="/suppliers" className="btn border border-cream-400 bg-surface text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+          <Link to={`/reports/supplier_statement`} className="btn border border-cream-400 bg-surface text-brand-700"><FileText className="h-4 w-4" /> كشف الحساب</Link>
           {can('purchases', 'update') && <Button variant="gold" onClick={() => setOpen(true)}><Wallet className="h-4 w-4" /> تسجيل دفعة</Button>}</>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="إجمالي المشتريات" value={fmtMoney(bal.total_purchases)} icon={Receipt} />

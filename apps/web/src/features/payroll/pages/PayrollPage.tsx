@@ -86,7 +86,7 @@ export default function PayrollPage() {
     { key: '_a', header: '', render: (r) => (
         <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           {r.status === 'approved' && can('payroll', 'approve') && <Button size="sm" variant="success" onClick={() => { setPayFor(r); setPayMethod(methods?.find((m) => m.is_cash)?.id ?? '') }}><Wallet className="h-4 w-4" /> صرف</Button>}
-          <Link to={`/payroll/${r.id}`} className="btn !px-3 !py-1.5 text-xs border border-cream-400 bg-white text-brand-700"><Printer className="h-4 w-4" /> كشف</Link>
+          <Link to={`/payroll/${r.id}`} className="btn !px-3 !py-1.5 text-xs border border-cream-400 bg-surface text-brand-700"><Printer className="h-4 w-4" /> كشف</Link>
         </div>) },
   ]
 

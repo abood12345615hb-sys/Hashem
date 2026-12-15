@@ -111,7 +111,7 @@ export function UserPermissionsModal({ user, roleName, rolePerms, perms, modules
                         title={o === 'grant' ? 'ممنوحة خاصة' : o === 'deny' ? 'ممنوعة رغم الدور' : inRole ? 'من الدور' : 'غير مسموحة'}
                         className={clsx('mx-auto flex h-7 w-7 items-center justify-center rounded-lg border transition',
                           o === 'grant' ? 'border-emerald-600 bg-emerald-500 text-white' : o === 'deny' ? 'border-red-600 bg-red-500 text-white'
-                            : inRole ? 'border-brand-200 bg-brand-100 text-brand-700' : 'border-cream-300 bg-white text-cream-300 hover:border-brand-300',
+                            : inRole ? 'border-brand-200 bg-brand-100 text-brand-700' : 'border-cream-300 bg-surface text-cream-300 hover:border-brand-300',
                           over.get(id) !== orig.get(id) && 'ring-2 ring-gold-400')}>
                         {o === 'grant' ? <Plus className="h-4 w-4" /> : o === 'deny' ? <X className="h-4 w-4" /> : effective ? <Check className="h-4 w-4" /> : <Minus className="h-3 w-3" />}
                       </button>

@@ -44,7 +44,7 @@ export function InvoicePicker({ kind, onPick, maxHeight = 'max-h-56' }: {
         <Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-stone-400" />
         <input className="input ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث في الفواتير (رقم الفاتورة / الاسم)..." />
       </div>
-      <div className={`mt-2 overflow-y-auto rounded-xl border border-cream-300 bg-white ${maxHeight}`}>
+      <div className={`mt-2 overflow-y-auto rounded-xl border border-cream-300 bg-surface ${maxHeight}`}>
         {isLoading && <ListSkeleton rows={3} compact />}
         {!isLoading && rows.length === 0 && <div className="p-3 text-center text-sm text-stone-400">لا توجد فواتير</div>}
         <ul className="divide-y divide-cream-200">

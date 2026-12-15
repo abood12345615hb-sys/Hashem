@@ -80,7 +80,7 @@ export default function NotificationsPage() {
       <div className="mb-3 flex gap-2">
         {([['all', 'الكل'], ['important', 'تنبيه مهم'], ['unread', `غير المقروءة (${unread})`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setFilter(k)}
-            className={clsx('rounded-full border px-4 py-1.5 text-sm', filter === k ? 'border-brand-700 bg-brand-700 text-white' : 'border-cream-400 bg-white text-brand-700')}>{l}</button>
+            className={clsx('rounded-full border px-4 py-1.5 text-sm', filter === k ? 'border-brand-700 bg-brand-700 text-white' : 'border-cream-400 bg-surface text-brand-700')}>{l}</button>
         ))}
       </div>
 

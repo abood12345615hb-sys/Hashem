@@ -109,7 +109,7 @@ function ReportViewer() {
   return (
     <>
       <PageHeader title={def.title} subtitle={def.desc}
-        actions={<Link to="/reports" className="btn border border-cream-400 bg-white text-brand-700 no-print"><ArrowRight className="h-4 w-4" /> كل التقارير</Link>} />
+        actions={<Link to="/reports" className="btn border border-cream-400 bg-surface text-brand-700 no-print"><ArrowRight className="h-4 w-4" /> كل التقارير</Link>} />
 
       <div className="card no-print mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         {!def.noDates && <><Field label="من تاريخ"><Input type="date" value={ctx.from} onChange={(e) => setCtx({ ...ctx, from: e.target.value })} /></Field>

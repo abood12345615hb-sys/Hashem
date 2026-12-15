@@ -143,7 +143,7 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
           <div className="space-y-2">
             <Input placeholder="ابحث برقم الجوال أو الاسم" value={cq} onChange={(e) => setCq(e.target.value)} />
             {dcq.length >= 2 && customers && (
-              <div className="max-h-40 overflow-y-auto rounded-lg border border-cream-300 bg-white">
+              <div className="max-h-40 overflow-y-auto rounded-lg border border-cream-300 bg-surface">
                 {customers.map((c) => <button key={c.id} className="block w-full px-3 py-2 text-start text-sm hover:bg-brand-50" onClick={() => { setCustomer({ id: c.id, name: c.name, phone: c.phone }); setCq('') }}>{c.name} <span className="text-xs text-stone-400" dir="ltr">{c.phone}</span></button>)}
                 {!customers.length && <div className="p-3 text-center text-xs text-stone-400">لا يوجد عميل بهذا الرقم — أضفه بالأسفل</div>}
               </div>

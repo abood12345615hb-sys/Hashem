@@ -65,7 +65,7 @@ export function ProductPicker({ onPick, placeholder = 'ابحث عن منتج (�
         </div>
         <ScanButton onScan={pickExact} />
       </div>
-      <div className={`mt-2 overflow-y-auto rounded-xl border border-cream-300 bg-white ${maxHeight}`}>
+      <div className={`mt-2 overflow-y-auto rounded-xl border border-cream-300 bg-surface ${maxHeight}`}>
         {isLoading && <ListSkeleton rows={3} compact />}
         {!isLoading && rows.length === 0 && <div className="p-3 text-center text-sm text-stone-400">لا نتائج</div>}
         <ul className="divide-y divide-cream-200">

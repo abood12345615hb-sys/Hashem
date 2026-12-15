@@ -27,9 +27,9 @@ export function EnvMissing() {
         <div className="mb-6 space-y-3 rounded-2xl border border-gold-300 bg-gold-50/50 p-4">
           <p className="text-sm font-semibold text-brand-800">ربط سريع</p>
           <input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://xxxx.supabase.co"
-            className="w-full rounded-xl border border-cream-400 bg-white px-3 py-2 text-sm" />
+            className="w-full rounded-xl border border-cream-400 bg-surface px-3 py-2 text-sm" />
           <input dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} placeholder="anon public key (eyJ...)"
-            className="w-full rounded-xl border border-cream-400 bg-white px-3 py-2 text-sm" />
+            className="w-full rounded-xl border border-cream-400 bg-surface px-3 py-2 text-sm" />
           {err && <p className="text-sm text-red-700">{err}</p>}
           <Button variant="gold" className="w-full" disabled={!url || !key} onClick={connect}><Link2 className="h-4 w-4" /> ربط Supabase</Button>
           <p className="text-xs text-brand-400">تُحفظ القيمتان في هذا المتصفح فقط. للنشر الدائم على Vercel استخدم متغيرات البيئة أدناه.</p>

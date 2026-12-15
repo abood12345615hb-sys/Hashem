@@ -205,7 +205,7 @@ export default function DashboardPage() {
                     <linearGradient id="gCur" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#c9a24b" stopOpacity={0.45} /><stop offset="100%" stopColor="#c9a24b" stopOpacity={0} /></linearGradient>
                     <linearGradient id="gPrev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b48a58" stopOpacity={0.18} /><stop offset="100%" stopColor="#b48a58" stopOpacity={0} /></linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 6" stroke="#ecdfc2" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 6" stroke="rgb(var(--chart-grid))" vertical={false} />
                   <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} stroke="#b48a58" interval="preserveStartEnd" minTickGap={24} />
                   <YAxis tickLine={false} axisLine={false} fontSize={11} stroke="#b48a58" width={52} tickFormatter={(v) => compact.format(v)} />
                   <Tooltip content={<ChartTip />} cursor={{ stroke: '#c9a24b', strokeDasharray: '4 4' }} />
@@ -337,7 +337,7 @@ function ChartTip({ active, payload, label }: any) {
   const cur = payload.find((p: any) => p.dataKey === 'total')?.value ?? 0
   const prv = payload.find((p: any) => p.dataKey === 'prev')?.value ?? 0
   return (
-    <div dir={document.documentElement.dir || 'rtl'} className="rounded-xl border border-gold-300 bg-white/95 px-3.5 py-2.5 text-xs shadow-lg backdrop-blur">
+    <div dir={document.documentElement.dir || 'rtl'} className="rounded-xl border border-gold-300 bg-surface/95 px-3.5 py-2.5 text-xs shadow-lg backdrop-blur">
       <div className="mb-1.5 font-bold text-brand-700" dir="ltr">{label}</div>
       <div className="flex items-center justify-between gap-6"><span className="flex items-center gap-1.5 text-brand-500"><i className="h-2 w-2 rounded-full bg-gold-500" />الحالية</span><b className="text-brand-900">{fmtMoney(cur)}</b></div>
       <div className="flex items-center justify-between gap-6"><span className="flex items-center gap-1.5 text-brand-400"><i className="h-2 w-2 rounded-full bg-brand-300" />السابقة</span><span className="text-brand-600">{fmtMoney(prv)}</span></div>

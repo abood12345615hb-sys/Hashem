@@ -48,7 +48,7 @@ export default function RequestsListPage() {
             <option value="">كل الحالات</option>
             {Object.entries(REQUEST_STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
           </Select>
-          {can('reports', 'view') && <Link to="/reports/request_items" className="btn border border-cream-400 bg-white text-brand-700"><Printer className="h-4 w-4" /> تقرير الطلبات للمراجعة</Link>}
+          {can('reports', 'view') && <Link to="/reports/request_items" className="btn border border-cream-400 bg-surface text-brand-700"><Printer className="h-4 w-4" /> تقرير الطلبات للمراجعة</Link>}
           {can('requests', 'create') && <Link to="/requests/new"><Button size="lg"><Plus className="h-5 w-5" /> طلب منتج جديد</Button></Link>}
         </>} />
       <DataTable columns={cols} rows={data} loading={isLoading} onRowClick={(r) => nav(`/requests/${r.id}`)} />

@@ -94,7 +94,7 @@ export default function InvoiceDetailPage() {
     <>
       <PageHeader title={`فاتورة ${inv.invoice_no}`} subtitle={fmtDateTime(inv.invoice_date)}
         actions={<>
-          <Link to="/sales" className="btn border border-stone-300 bg-white text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+          <Link to="/sales" className="btn border border-stone-300 bg-surface text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
           <Button variant="secondary" onClick={() => setReceipt(toReceipt())}><Printer className="h-4 w-4" /> طباعة</Button>
           {canReturn && <Button variant="danger" onClick={() => setReturnOpen(true)}><RotateCcw className="h-4 w-4" /> مرتجع</Button>}
         </>} />

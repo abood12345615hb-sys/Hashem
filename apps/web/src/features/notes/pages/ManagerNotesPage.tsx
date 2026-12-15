@@ -83,7 +83,7 @@ export default function ManagerNotesPage() {
       </div>
       {preview && createPortal(
         <div dir="rtl" className="no-print fixed inset-0 z-50 flex flex-col bg-stone-800">
-          <div className="flex items-center gap-2 bg-white p-3">
+          <div className="flex items-center gap-2 bg-surface p-3">
             <Button onClick={() => window.print()}><Printer className="h-4 w-4" /> طباعة / PDF</Button>
             <Button variant="ghost" className="ms-auto" onClick={() => setPreview(false)}><X className="h-4 w-4" /> إغلاق</Button>
           </div>

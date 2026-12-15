@@ -14,6 +14,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>هاشم للطيب</title>
+    <script>
+      // تطبيق الوضع الداكن قبل أول رسم لتجنّب وميض الأبيض
+      (function () { try { var m = localStorage.getItem('hashim.theme') || 'system'; var d = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); if (d) { document.documentElement.classList.add('dark'); document.documentElement.style.colorScheme = 'dark'; var t = document.querySelector('meta[name="theme-color"]'); if (t) t.setAttribute('content', '#1f1710'); } } catch (e) {} })();
+    </script>
+    <style>html.dark body{background:#261d16}html.dark #boot{background:#261d16!important;color:#cdb48d!important}html.dark .bk{background:linear-gradient(90deg,#3a2d22 25%,#46372a 50%,#3a2d22 75%);background-size:200% 100%}</style>
   </head>
   <body>
     <div id="root">

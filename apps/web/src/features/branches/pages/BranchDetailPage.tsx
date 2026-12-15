@@ -36,7 +36,7 @@ export default function BranchDetailPage() {
   return (
     <>
       <PageHeader title={b.name} subtitle={`${b.type === 'main_warehouse' ? 'المخزن الرئيسي' : 'فرع'} · المدير: ${b.manager?.full_name ?? '—'} · ${b.phone ?? ''}`}
-        actions={<Link to="/branches" className="btn border border-cream-400 bg-white text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
+        actions={<Link to="/branches" className="btn border border-cream-400 bg-surface text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="مبيعات اليوم" value={fmtMoney(k?.sales_today)} icon={TrendingUp} tone="green" />
         <StatCard label="مبيعات الشهر" value={fmtMoney(k?.sales_month)} icon={TrendingUp} />

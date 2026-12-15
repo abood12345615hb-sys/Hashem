@@ -100,7 +100,7 @@ export default function RequestDetailPage() {
   return (
     <>
       <PageHeader title={`طلب ${req.request_no}`} subtitle={`${req.branch?.name} · ${fmtDateTime(req.created_at)}`}
-        actions={<><Link to="/requests" className="btn border border-stone-300 bg-white text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+        actions={<><Link to="/requests" className="btn border border-stone-300 bg-surface text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
           <StatusBadge map={REQUEST_STATUS} value={req.status} /></>} />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">

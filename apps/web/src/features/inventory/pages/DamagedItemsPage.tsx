@@ -111,7 +111,7 @@ export default function DamagedItemsPage() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {Object.entries(LOSS).map(([k, v]) => (
                 <button key={k} type="button" onClick={() => setLossType(k)}
-                  className={`rounded-xl border p-2.5 text-sm font-semibold ${lossType === k ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-cream-400 bg-white text-brand-500'}`}>{v[0]}</button>
+                  className={`rounded-xl border p-2.5 text-sm font-semibold ${lossType === k ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-cream-400 bg-surface text-brand-500'}`}>{v[0]}</button>
               ))}
             </div>
           </Field>

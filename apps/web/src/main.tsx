@@ -15,6 +15,7 @@ import '@fontsource/ibm-plex-sans-arabic/500.css'
 import '@fontsource/ibm-plex-sans-arabic/600.css'
 import '@fontsource/ibm-plex-sans-arabic/700.css'
 import '@/styles/index.css'
+import { initTheme } from '@/store/theme.store'
 
 // بعد نشر نسخة جديدة تختفي ملفات الصفحات القديمة: نعيد التحميل مرة واحدة تلقائياً بدل الشاشة البيضاء
 window.addEventListener('vite:preloadError', (e) => {
@@ -27,6 +28,7 @@ window.addEventListener('vite:preloadError', (e) => {
 
 // الواجهة الإنجليزية: نحمّل القاموس ونضبط الاتجاه قبل العرض حتى لا تظهر العربية لحظة
 function mount() {
+  initTheme()
   startDigitNormalizer()
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

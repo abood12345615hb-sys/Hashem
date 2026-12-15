@@ -45,7 +45,7 @@ export function InstallBanner() {
   if (!show) return null
   return (
     <div className="fixed inset-x-3 bottom-3 z-[60] sm:inset-x-auto sm:bottom-5 sm:start-5 sm:w-[380px]" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }} role="dialog" aria-label={t('تنزيل التطبيق')}>
-      <div className="card flex items-center gap-3 border border-gold-300/60 bg-white p-3 shadow-soft">
+      <div className="card flex items-center gap-3 border border-gold-300/60 bg-surface p-3 shadow-soft">
         <img src="/icons/icon-192.png" alt="" className="h-14 w-14 shrink-0 rounded-2xl border border-cream-300" />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold text-brand-900">{t('ثبّت تطبيق هاشم للطيب')}</div>
@@ -65,7 +65,7 @@ export function IosInstallHelp() {
   if (!open || !isIOS()) return null
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={() => setOpen(false)}>
-      <div className="card w-full max-w-sm bg-white p-5" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+      <div className="card w-full max-w-sm bg-surface p-5" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
         <div className="mb-3 flex items-center gap-3">
           <img src="/icons/icon-192.png" alt="" className="h-12 w-12 rounded-2xl border border-cream-300" />
           <b className="text-brand-900">{t('تثبيت هاشم للطيب على الآيفون')}</b>

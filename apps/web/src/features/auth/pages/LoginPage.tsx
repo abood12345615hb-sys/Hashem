@@ -1,4 +1,3 @@
-import { LangToggle } from '@/components/shared/LangToggle'
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -51,7 +50,6 @@ export default function LoginPage() {
 
   return (
     <>
-    <div className="mb-2 flex justify-end"><LangToggle /></div>
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {setup.data === true && (
         <div className="rounded-xl border border-gold-300 bg-gold-50 p-3 text-sm text-gold-800">
@@ -64,8 +62,9 @@ export default function LoginPage() {
         </div>
       )}
       <div>
-        <h2 className="text-2xl font-bold text-brand-800">مرحباً بعودتك</h2>
-        <p className="mt-1 text-sm text-brand-400">اختر دورك ثم أدخل بيانات الدخول</p>
+        <h2 className="text-[1.7rem] font-bold text-brand-800">مرحباً بعودتك</h2>
+        <div className="mt-2 h-px w-16 bg-gradient-to-l from-gold-500 to-transparent" />
+        <p className="mt-3 text-sm text-brand-400">اختر دورك ثم أدخل بيانات الدخول</p>
       </div>
 
       {/* اختيار الدور */}
@@ -78,7 +77,7 @@ export default function LoginPage() {
               <button key={r.code} type="button" onClick={() => { setRole(r.code); setError('') }}
                 className={clsx('relative rounded-2xl border p-3 text-start transition',
                   on ? 'border-gold-500 bg-gradient-to-br from-gold-50 to-cream-100 shadow-gold ring-2 ring-gold-300/60'
-                     : 'border-cream-300 bg-cream-50 hover:border-gold-300 hover:bg-white')}>
+                     : 'border-cream-300 bg-cream-50 hover:border-gold-300 hover:bg-surface')}>
                 {on && <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-gold-500 text-white"><Check className="h-3 w-3" /></span>}
                 <span className={clsx('mb-2 flex h-9 w-9 items-center justify-center rounded-xl', on ? 'bg-brand-800 text-gold-300' : 'bg-cream-200 text-brand-600')}>
                   <r.icon className="h-[18px] w-[18px]" />

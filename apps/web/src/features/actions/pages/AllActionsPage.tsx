@@ -80,7 +80,7 @@ export default function AllActionsPage() {
                 {g.items.map((i) => (
                   <li key={`${i.label}-${i.to}`}>
                     <Link to={i.to}
-                      className="group flex h-full items-center gap-3 rounded-2xl border border-cream-300/80 bg-white p-3 shadow-soft transition hover:-translate-y-0.5 hover:border-gold-300 hover:shadow-gold active:scale-[.99]">
+                      className="group flex h-full items-center gap-3 rounded-2xl border border-cream-300/80 bg-surface p-3 shadow-soft transition hover:-translate-y-0.5 hover:border-gold-300 hover:shadow-gold active:scale-[.99]">
                       <span className={clsx('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', TONE[i.kind].tile)}><i.icon className="h-5 w-5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">

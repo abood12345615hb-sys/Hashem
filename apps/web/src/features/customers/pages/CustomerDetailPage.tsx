@@ -58,7 +58,7 @@ export default function CustomerDetailPage() {
   return (
     <>
       <PageHeader title={cu.name} subtitle={cu.phone ?? ''}
-        actions={<><Link to="/customers" className="btn border border-cream-400 bg-white text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+        actions={<><Link to="/customers" className="btn border border-cream-400 bg-surface text-brand-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
           {can('customers', 'update') && <Button variant="gold" onClick={() => setOpen(true)}><Wallet className="h-4 w-4" /> تحصيل مبلغ</Button>}</>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="إجمالي المشتريات" value={fmtMoney(bal.total_sales)} /><StatCard label="المدفوع" value={fmtMoney(bal.total_paid)} tone="green" />

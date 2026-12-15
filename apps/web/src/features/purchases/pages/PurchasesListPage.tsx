@@ -52,7 +52,7 @@ export default function PurchasesListPage() {
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
           <Select value={pay} onChange={(e) => setPay(e.target.value)} className="w-40">
             <option value="">كل حالات الدفع</option>{Object.entries(PAY_STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</Select>
-          <Link to="/purchases/returns" className="btn border border-cream-400 bg-white text-brand-700">المرتجعات</Link>
+          <Link to="/purchases/returns" className="btn border border-cream-400 bg-surface text-brand-700">المرتجعات</Link>
           {can('purchases', 'create') && <Link to="/purchases/new"><Button><Plus className="h-4 w-4" /> فاتورة شراء</Button></Link>}
         </>} />
       <DataTable columns={cols} rows={data} loading={isLoading} />

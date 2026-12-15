@@ -2,19 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ───── متغيّرات الألوان: الفاتح (افتراضي) والداكن (html.dark) ───── */
+:root {
+  --brand-50: 250 245 238;
+  --brand-100: 241 230 214;
+  --brand-200: 226 205 176;
+  --brand-300: 205 172 128;
+  --brand-400: 180 138 88;
+  --brand-500: 152 105 60;
+  --brand-600: 122 82 48;
+  --brand-700: 94 61 37;
+  --brand-800: 70 48 30;
+  --brand-900: 46 32 20;
+  --brand-950: 29 19 12;
+  --gold-50: 252 248 233;
+  --gold-100: 248 239 198;
+  --gold-200: 241 222 145;
+  --gold-300: 232 201 96;
+  --gold-400: 220 179 64;
+  --gold-500: 201 162 75;
+  --gold-600: 169 132 47;
+  --gold-700: 133 102 35;
+  --gold-800: 104 80 31;
+  --gold-900: 87 67 29;
+  --cream-50: 255 253 248;
+  --cream-100: 251 246 234;
+  --cream-200: 245 236 215;
+  --cream-300: 236 223 194;
+  --cream-400: 220 202 162;
+  --surface: 255 255 255;
+  --text: 46 32 20;
+  --chart-grid: 236 223 194;
+  --sheen: 255 255 255;
+  color-scheme: light;
+}
+html.dark {
+  --brand-50: 54 41 31;
+  --brand-100: 64 49 37;
+  --brand-200: 86 67 47;
+  --brand-300: 141 120 85;
+  --brand-400: 166 142 105;
+  --brand-500: 188 162 123;
+  --brand-600: 205 180 141;
+  --brand-700: 94 61 37;
+  --brand-800: 70 48 30;
+  --brand-900: 46 32 20;
+  --brand-950: 29 19 12;
+  --gold-50: 43 35 20;
+  --gold-100: 58 47 23;
+  --gold-200: 90 72 32;
+  --gold-300: 232 201 96;
+  --gold-400: 220 179 64;
+  --gold-500: 201 162 75;
+  --gold-600: 220 184 87;
+  --gold-700: 230 196 106;
+  --gold-800: 238 209 134;
+  --gold-900: 244 220 156;
+  --cream-50: 52 40 30;
+  --cream-100: 38 29 22;
+  --cream-200: 59 46 35;
+  --cream-300: 77 61 45;
+  --cream-400: 97 78 57;
+  --surface: 48 37 27;
+  --text: 245 236 218;
+  --chart-grid: 82 66 48;
+  --sheen: 255 255 255;
+  color-scheme: dark;
+}
+
 @layer base {
   html { font-family: 'IBM Plex Sans Arabic', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif; }
   body {
-    @apply bg-cream-100 text-brand-900 antialiased;
+    @apply bg-cream-100 antialiased;
+    color: rgb(var(--text));
     font-size: 15px; line-height: 1.65; letter-spacing: 0; text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
-    background-image: radial-gradient(1200px 500px at 100% -10%, rgba(201,162,75,.10), transparent 60%);
+    /* وهج ذهبي هادئ + شبكة هندسية (مشربية) خافتة جداً */
+    background-image:
+      radial-gradient(1100px 520px at 100% -10%, rgba(201,162,75,.13), transparent 60%),
+      radial-gradient(900px 480px at 0% 110%, rgba(122,82,48,.07), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M32 4l6.5 15.5L54 26l-15.5 6.5L32 48l-6.5-15.5L10 26l15.5-6.5z' fill='none' stroke='%23c9a24b' stroke-opacity='.10' stroke-width='1'/%3E%3C/svg%3E");
     background-attachment: fixed;
   }
+  html.dark body {
+    background-image:
+      radial-gradient(1100px 520px at 100% -10%, rgba(201,162,75,.10), transparent 60%),
+      radial-gradient(900px 480px at 0% 110%, rgba(201,162,75,.05), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M32 4l6.5 15.5L54 26l-15.5 6.5L32 48l-6.5-15.5L10 26l15.5-6.5z' fill='none' stroke='%23e8c960' stroke-opacity='.05' stroke-width='1'/%3E%3C/svg%3E");
+  }
+  h1, h2 { text-wrap: balance; }
   /* الأرقام بعرض ثابت لسهولة قراءة الجداول والمبالغ */
   table, .tabular { font-variant-numeric: tabular-nums; }
   input, select, textarea, button { font-family: inherit; }
   ::selection { background: rgba(201,162,75,.35); }
+  :focus-visible { outline: 2px solid rgb(var(--gold-500)); outline-offset: 2px; }
   /* منع التمرير الأفقي للصفحة على الجوال (القائمة الجانبية المخفية أو أي عنصر عريض) */
   html { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
   @supports (overflow: clip) { html, body { overflow-x: clip; } }
@@ -24,7 +105,8 @@
   /* شريط تمرير مخصص لأجهزة الماوس فقط؛ الجوال يبقى بشريطه الرفيع الافتراضي */
   @media (hover: hover) and (pointer: fine) {
     ::-webkit-scrollbar { width: 9px; height: 9px; }
-    ::-webkit-scrollbar-thumb { background: #dccaa2; border-radius: 9px; }
+    ::-webkit-scrollbar-thumb { background: rgb(var(--cream-400)); border-radius: 9px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgb(var(--gold-400)); }
   }
   /* مدخلات التاريخ على iOS/Android: محاذاة وارتفاع موحّد */
   input[type='date'], input[type='month'], input[type='time'] { min-height: 2.75rem; text-align: start; }
@@ -42,8 +124,10 @@
 
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-150 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50; }
-  .input { @apply w-full min-w-0 rounded-xl border border-cream-400 bg-cream-50 px-3.5 py-2.5 text-sm text-brand-900 outline-none transition placeholder:text-brand-300 focus:border-gold-500 focus:bg-white focus:ring-4 focus:ring-gold-200/60 disabled:bg-cream-200; }
-  .card { @apply rounded-2xl border border-cream-300/80 bg-white shadow-soft; }
+  .input { @apply w-full min-w-0 rounded-xl border border-cream-400 bg-cream-50 px-3.5 py-2.5 text-sm text-brand-900 outline-none transition placeholder:text-brand-300 focus:border-gold-500 focus:bg-surface focus:ring-4 focus:ring-gold-200/60 disabled:bg-cream-200; }
+  /* بطاقة فاخرة: سطح نقي + حد ذهبي خافت + لمعة علوية رفيعة */
+  .card { @apply rounded-2xl border border-gold-500/20 bg-surface shadow-soft; position: relative; }
+  .card::before { content: ''; pointer-events: none; position: absolute; inset: 0 14px auto 14px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, transparent, rgba(201,162,75,.55), transparent); }
   .gold-text { @apply bg-gradient-to-l from-gold-600 to-gold-400 bg-clip-text text-transparent; }
 }
 
@@ -75,6 +159,7 @@
   }
   #report-print table { width: 100% !important; font-size: 11px; border-collapse: collapse; }
   #report-print th, #report-print td { padding: 4px 6px !important; white-space: normal !important; }
+  #report-print::before { display: none !important; }
   #report-print thead { display: table-header-group; }
   #report-print tfoot { display: table-footer-group; }
   #report-print tr { break-inside: avoid; page-break-inside: avoid; }
@@ -98,13 +183,13 @@
 @layer components {
   .card-hover { @apply transition duration-200 hover:-translate-y-0.5 hover:border-gold-300 hover:shadow-gold; }
   .tile-gold  { @apply bg-gradient-to-br from-gold-200 to-gold-400 text-brand-900; }
-  .tile-brown { @apply bg-gradient-to-br from-brand-600 to-brand-800 text-gold-200; }
+  .tile-brown { @apply bg-gradient-to-br from-brand-700 to-brand-800 text-gold-200; }
   .tile-green { @apply bg-gradient-to-br from-emerald-100 to-emerald-200 text-emerald-800; }
   .tile-red   { @apply bg-gradient-to-br from-red-100 to-red-200 text-red-800; }
-  .seg { @apply inline-flex max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white p-1 shadow-sm; scrollbar-width: none; }
+  .seg { @apply inline-flex max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-surface p-1 shadow-sm; scrollbar-width: none; }
   .seg::-webkit-scrollbar { display: none; }
   .seg > button { @apply shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-semibold text-brand-500 transition hover:text-brand-800 sm:px-3.5; }
-  .seg > button[data-on='true'] { @apply bg-gradient-to-b from-brand-600 to-brand-800 text-gold-100 shadow; }
+  .seg > button[data-on='true'] { @apply bg-gradient-to-b from-brand-700 to-brand-800 text-gold-100 shadow; }
 }
 
 /* ───── مكونات "المطبخ": ضغط مطوّل، طباعة إيصال، منطقة إفلات مغناطيسية ───── */
@@ -134,3 +219,102 @@
 [dir='ltr'] .lucide-arrow-left-right, [dir='ltr'] .lucide-undo-2 { transform: scaleX(-1); }
 /* الخط اللاتيني في الواجهة الإنجليزية */
 [dir='ltr'] body { letter-spacing: 0; }
+
+
+/* ═════════════ الوضع الداكن ═════════════
+   الألوان الأساسية تتبدل عبر المتغيّرات أعلاه. هنا فقط ما لا تغطيه المتغيّرات:
+   نصوص العناوين البنية الداكنة (تصبح كريمية)، ونصوص اللوحات الداكنة (تبقى فاتحة)، وألوان الحالات (أحمر/أخضر/عنبري...). */
+html.dark .text-brand-700 { color: #e3d2b3; }
+html.dark .text-brand-800 { color: #eee0c6; }
+html.dark .text-brand-900 { color: #f7eedc; }
+html.dark .hover\:text-brand-700:hover, html.dark .hover\:text-brand-800:hover { color: #f3e6cc; }
+html.dark .hover\:text-brand-600:hover { color: #e3d2b3; }
+html.dark .seg > button:hover { color: #f3e6cc; }
+html.dark .seg > button[data-on='true'] { color: #f8efc6; }
+html.dark .tile-brown { color: #f1de91; }
+/* نص على لوحات داكنة بقي فاتحاً (القائمة الجانبية، البطاقات البارزة، الأزرار) */
+html.dark .text-cream-50 { color: #fffdf8; }
+html.dark .text-cream-100 { color: #fbf6ea; }
+html.dark .text-cream-200 { color: #f5ecd7; }
+html.dark .text-cream-300 { color: #ecdfc2; }
+html.dark [class*='text-cream-300/'] { color: rgb(236 223 194 / .9); }
+html.dark [class*='text-cream-400/'] { color: rgb(220 202 162 / .72); }
+html.dark .text-gold-100 { color: #f8efc6; }
+html.dark .text-gold-200 { color: #f1de91; }
+html.dark .hover\:text-gold-100:hover { color: #f8efc6; }
+/* حدود وسطوح */
+html.dark .border-gold-300 { border-color: rgb(201 162 75 / .45); }
+html.dark .shadow-soft { box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 14px 32px -16px rgba(0,0,0,.7); }
+html.dark .shadow-gold { box-shadow: 0 6px 20px -8px rgba(201,162,75,.45); }
+html.dark .card { border-color: rgb(201 162 75 / .16); }
+html.dark .card::before { background: linear-gradient(90deg, transparent, rgba(232,201,96,.35), transparent); }
+html.dark .skeleton { background: linear-gradient(90deg, #3a2d22 25%, #46372a 50%, #3a2d22 75%); background-size: 200% 100%; }
+html.dark .tile-gold { background-image: linear-gradient(135deg, #5a4820, #8a6c2c); color: #fbf0c9; }
+html.dark .tile-green { background-image: linear-gradient(135deg, rgba(16,185,129,.22), rgba(16,185,129,.12)); color: #6ee7b7; }
+html.dark .tile-red { background-image: linear-gradient(135deg, rgba(239,68,68,.24), rgba(239,68,68,.12)); color: #fca5a5; }
+/* نصوص رمادية */
+html.dark .text-stone-400 { color: #9d8b73; }
+html.dark .text-stone-500 { color: #b4a28a; }
+html.dark .text-stone-600 { color: #c9b9a1; }
+html.dark .text-stone-700 { color: #dccdb7; }
+html.dark .border-stone-300 { border-color: #4f3d2a; }
+html.dark .bg-stone-700, html.dark .bg-stone-800 { background-color: #54422f; }
+/* الحالات: أحمر */
+html.dark .bg-red-50, html.dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / .12); }
+html.dark .bg-red-100 { background-color: rgb(239 68 68 / .2); }
+html.dark .bg-red-50\/40 { background-color: rgb(239 68 68 / .08); }
+html.dark .border-red-200 { border-color: rgb(248 113 113 / .35); }
+html.dark .text-red-500, html.dark .text-red-600 { color: #f58a82; }
+html.dark .text-red-700, html.dark .hover\:text-red-700:hover, html.dark .hover\:text-red-600:hover { color: #f7a39c; }
+html.dark .text-red-800 { color: #fbb9b3; }
+/* أخضر */
+html.dark .bg-emerald-50 { background-color: rgb(16 185 129 / .12); }
+html.dark .bg-emerald-100 { background-color: rgb(16 185 129 / .2); }
+html.dark .bg-emerald-50\/40 { background-color: rgb(16 185 129 / .08); }
+html.dark .border-emerald-200 { border-color: rgb(52 211 153 / .35); }
+html.dark .text-emerald-600, html.dark .text-emerald-700 { color: #4fd1a0; }
+html.dark .text-emerald-800 { color: #7ae0b8; }
+/* عنبري */
+html.dark .bg-amber-50 { background-color: rgb(245 158 11 / .12); }
+html.dark .bg-amber-100 { background-color: rgb(245 158 11 / .2); }
+html.dark .border-amber-300 { border-color: rgb(251 191 36 / .4); }
+html.dark .text-amber-600, html.dark .text-amber-700 { color: #f6b955; }
+html.dark .text-amber-800 { color: #f9cb7c; }
+/* أزرق وبنفسجي */
+html.dark .bg-sky-50 { background-color: rgb(14 165 233 / .12); }
+html.dark .bg-sky-100 { background-color: rgb(14 165 233 / .2); }
+html.dark .text-sky-700, html.dark .text-sky-800 { color: #7dd3fc; }
+html.dark .bg-violet-100 { background-color: rgb(139 92 246 / .22); }
+html.dark .text-violet-700 { color: #c4b5fd; }
+/* النوافذ المنبثقة وخلفياتها */
+html.dark .bg-black\/40, html.dark .bg-black\/50 { background-color: rgb(0 0 0 / .65); }
+
+/* الطباعة دائماً فاتحة مهما كان الوضع (يُزال صنف dark مؤقتاً قبل الطباعة أيضاً) */
+@media print { html.dark body { color: #2e2014; } }
+
+/* ───── حركة التبديل بين الوضعين (للأسطح الكبيرة فقط) ───── */
+@media (prefers-reduced-motion: no-preference) {
+  body, .card, .input, aside, header { transition: background-color .25s ease, border-color .25s ease, color .2s ease; }
+}
+
+/* ارتسام زخرفة الدخول: مرة واحدة عند الفتح */
+@keyframes khatamDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes khatamFade { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: khatamDraw 1.8s cubic-bezier(.45,.05,.2,1) forwards; }
+.draw-fade { opacity: 0; transform-box: fill-box; transform-origin: center; animation: khatamFade .8s 1.6s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .draw { animation: none; stroke-dashoffset: 0; } .draw-fade { animation: none; opacity: 1; } }
+
+/* أزرار وأسطح بنية أفتح في الوضع الداكن */
+html.dark .bg-brand-700 { background-color: #8a5c36; }
+html.dark .bg-brand-800 { background-color: #7a4f2f; }
+html.dark .hover\:bg-brand-900:hover { background-color: #6b4528; }
+html.dark .btn.from-brand-700 { --tw-gradient-from: #9a6a41 var(--tw-gradient-from-position); --tw-gradient-to: rgb(154 106 65 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+html.dark .btn.to-brand-800 { --tw-gradient-to: #7d5231 var(--tw-gradient-to-position); }
+html.dark .btn.hover\:from-brand-800:hover { --tw-gradient-from: #ab7849 var(--tw-gradient-from-position); --tw-gradient-to: rgb(171 120 73 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+html.dark .btn.hover\:to-brand-950:hover { --tw-gradient-to: #8d5e38 var(--tw-gradient-to-position); }
+html.dark .seg > button[data-on='true'], html.dark .tile-brown { background-image: linear-gradient(to bottom, #9a6a41, #7d5231); }
+html.dark .bg-red-700 { background-color: #cf4a43; }
+html.dark .hover\:bg-red-800:hover { background-color: #b73d37; }
+html.dark .bg-emerald-700 { background-color: #1f9a6d; }
+html.dark .hover\:bg-emerald-800:hover { background-color: #1a8760; }
+html.dark .btn.bg-red-700, html.dark .btn.bg-emerald-700 { color: #fff; }

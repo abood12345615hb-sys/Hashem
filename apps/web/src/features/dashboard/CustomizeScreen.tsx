@@ -82,7 +82,7 @@ export function CustomizeScreen({ all, draft, setDraft, sizes, setSizes, onSave 
                     const on = draft.includes(a.label)
                     return (
                       <button key={a.label} aria-pressed={on} disabled={!on && draft.length >= MAX} onClick={() => toggle(a.label)}
-                        className={clsx('flex flex-col items-start gap-1 rounded-2xl border p-3 text-start transition disabled:opacity-40', on ? 'border-gold-500 bg-gold-50' : 'border-cream-300 bg-white')}>
+                        className={clsx('flex flex-col items-start gap-1 rounded-2xl border p-3 text-start transition disabled:opacity-40', on ? 'border-gold-500 bg-gold-50' : 'border-cream-300 bg-surface')}>
                         <span className="flex w-full justify-between">
                           <a.icon className="h-6 w-6 text-gold-600" />
                           {on ? <Check className="h-5 w-5 text-emerald-700" /> : <Plus className="h-5 w-5 text-brand-300" />}
@@ -99,7 +99,7 @@ export function CustomizeScreen({ all, draft, setDraft, sizes, setSizes, onSave 
         </div>
       </div>
 
-      <footer className="pb-safe flex gap-2 border-t border-cream-300 bg-white p-3">
+      <footer className="pb-safe flex gap-2 border-t border-cream-300 bg-surface p-3">
         <Button className="flex-1" disabled={busy} onClick={async () => { setBusy(true); await onSave(); setBusy(false) }}>حفظ التخصيص</Button>
         <Button variant="ghost" onClick={() => setDraft(null)}>إلغاء</Button>
       </footer>

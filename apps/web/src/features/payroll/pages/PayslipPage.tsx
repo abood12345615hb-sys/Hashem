@@ -27,7 +27,7 @@ export default function PayslipPage() {
   return (
     <>
       <PageHeader title="كشف راتب" actions={<>
-        <Link to="/payroll" className="btn border border-cream-400 bg-white text-brand-700 no-print"><ArrowRight className="h-4 w-4" /> رجوع</Link>
+        <Link to="/payroll" className="btn border border-cream-400 bg-surface text-brand-700 no-print"><ArrowRight className="h-4 w-4" /> رجوع</Link>
         <Button onClick={() => window.print()} className="no-print"><Printer className="h-4 w-4" /> طباعة</Button></>} />
       <div id="report-print" className="card mx-auto max-w-2xl p-8">
         <div className="mb-6 flex items-center justify-between border-b-2 border-gold-500 pb-4">

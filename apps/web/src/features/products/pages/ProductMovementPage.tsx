@@ -42,7 +42,7 @@ export default function ProductMovementPage() {
   return (
     <>
       <PageHeader title={`حركة المنتج: ${product?.name ?? ''}`} subtitle={product?.sku}
-        actions={<Link to="/products" className="btn border border-stone-300 bg-white text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
+        actions={<Link to="/products" className="btn border border-stone-300 bg-surface text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>} />
       <DataTable columns={cols} rows={data} loading={isLoading} />
     </>
   )
