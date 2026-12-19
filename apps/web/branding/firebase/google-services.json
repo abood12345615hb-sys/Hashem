@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "214375833226",
+    "project_id": "hashm-1f54f",
+    "storage_bucket": "hashm-1f54f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:214375833226:android:202203b05642c0afa11773",
+        "android_client_info": {
+          "package_name": "com.hashim.erp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4bcFFB-W78q2RWuiNOWOclQyzqKOH79g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
