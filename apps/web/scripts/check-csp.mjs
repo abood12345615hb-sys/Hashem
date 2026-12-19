@@ -8,7 +8,8 @@ import path from 'node:path'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const web = path.join(here, '..')
-const html = readFileSync(path.join(web, 'index.html'), 'utf8')
+// يُحسب على نهايات أسطر LF (كما يُنشر على Vercel) حتى لا يفشل البناء على ويندوز بسبب CRLF
+const html = readFileSync(path.join(web, 'index.html'), 'utf8').replace(/\r\n/g, '\n')
 const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
   .map((m) => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`)
 

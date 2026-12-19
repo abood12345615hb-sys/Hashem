@@ -1,0 +1,2 @@
+# نهايات أسطر LF دائماً لملفات HTML: بصمات CSP في vercel.json محسوبة على محتوى index.html بالبايت
+*.html text eol=lf
