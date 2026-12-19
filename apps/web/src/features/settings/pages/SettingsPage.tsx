@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Calculator, Coins, Database, FileText, Printer, Ruler, Save, ShieldCheck, Tags, Warehouse } from 'lucide-react'
+import { BellRing, Building2, Calculator, Coins, Database, FileText, Printer, Ruler, Save, ShieldCheck, Tags, Warehouse } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
@@ -16,6 +16,7 @@ import { PaymentMethodsPage, TaxesPage, UnitsPage } from '@/features/lookups/pag
 import { DropZone } from '@/components/ui/DropZone'
 import { FormCardSkeleton } from '@/components/ui/Skeleton'
 import { BackupTab } from '../components/BackupTab'
+import { BroadcastTab } from '../components/BroadcastTab'
 import { usePosDiscountSetting, type PosDiscountMode } from '@/hooks/usePosDiscount'
 import { IDLE_KEY, type IdleSetting } from '@/components/shared/IdleLogout'
 import { prepareUpload } from '@/lib/compress'
@@ -24,19 +25,23 @@ const TABS = [
   { k: 'company', l: 'بيانات الشركة', i: Building2 }, { k: 'invoice', l: 'الفواتير والطباعة', i: Printer }, { k: 'commission', l: 'العمولات', i: Calculator },
   { k: 'inventory', l: 'المخزون والبيع', i: Warehouse }, { k: 'taxes', l: 'الضرائب', i: FileText }, { k: 'payments', l: 'طرق الدفع', i: Coins },
   { k: 'units', l: 'الوحدات', i: Ruler }, { k: 'categories', l: 'التصنيفات', i: Tags }, { k: 'backup', l: 'النسخ الاحتياطي', i: Database }, { k: 'security', l: 'الأمان والخمول', i: ShieldCheck },
+  // لمدير النظام فقط
+  { k: 'broadcast', l: 'إرسال الإشعارات', i: BellRing },
 ] as const
 
 export default function SettingsPage() {
   const { can } = usePermission()
   const [tab, setTab] = useState<(typeof TABS)[number]['k']>('company')
   const canEdit = can('settings', 'update')
+  const isSuper = useAuth((s) => s.profile?.role.code === 'super_admin')
+  const tabs = TABS.filter((t) => t.k !== 'broadcast' || isSuper)
 
   return (
     <>
       <PageHeader title="إعدادات النظام" />
       <div className="grid gap-5 lg:grid-cols-[230px_1fr]">
         <nav className="card flex gap-1 overflow-x-auto p-2 lg:flex-col">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button key={t.k} onClick={() => setTab(t.k)}
               className={clsx('flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold transition', tab === t.k ? 'bg-brand-800 text-gold-200' : 'text-brand-500 hover:bg-cream-100')}>
               <t.i className="h-4 w-4" /> {t.l}
@@ -54,6 +59,7 @@ export default function SettingsPage() {
           {tab === 'categories' && <div className="card p-8 text-center"><p className="mb-4 text-brand-500">تُدار التصنيفات من صفحتها المستقلة.</p><Link to="/categories" className="btn bg-brand-700 text-cream-50">فتح التصنيفات</Link></div>}
           {tab === 'backup' && <BackupTab />}
           {tab === 'security' && <IdleLogoutCard />}
+          {tab === 'broadcast' && isSuper && <BroadcastTab />}
         </div>
       </div>
     </>

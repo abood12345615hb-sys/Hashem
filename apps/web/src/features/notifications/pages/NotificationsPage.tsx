@@ -38,6 +38,7 @@ const TYPE_LABEL: Record<string, string> = {
   kiosk_permit: 'إذن بوث',
   new_leave: 'طلب إجازة',
   new_complaint: 'شكوى',
+  admin_message: 'رسالة الإدارة',
 }
 
 export default function NotificationsPage() {
