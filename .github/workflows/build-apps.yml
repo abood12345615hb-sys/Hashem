@@ -1,5 +1,5 @@
 # بناء نسخة Windows (exe) و Android (apk) — نسخة إصدار (Release) مصغّرة وجاهزة للتسليم.
-# التشغيل: Actions → Build apps → Run workflow ، أو دفع وسم إصدار مثل v9.4.0 (ينشئ أيضاً «إصدار» مسودة فيه الملفات)
+# التشغيل: Actions → Build apps → Run workflow (ينشر إصداراً تلقائياً)، أو دفع وسم إصدار مثل v9.4.0
 #
 # Secrets (Settings → Secrets and variables → Actions):
 #   مطلوبة:   VITE_SUPABASE_URL , VITE_SUPABASE_ANON_KEY        ← المفتاح العام (anon) فقط، لا تضع service_role أبداً
@@ -19,6 +19,10 @@ on:
         type: choice
         default: both
         options: [both, android, windows]
+      publish:
+        description: 'نشر إصدار (روابط التنزيل في الموقع والتطبيق تنزّل آخر إصدار منشور)'
+        type: boolean
+        default: true
   push:
     tags: ['v*']
 
@@ -183,26 +187,47 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { path: 'apps/web/android/app/build/outputs/apk/release/${{ steps.out.outputs.sums }}', archive: false, if-no-files-found: error, retention-days: 30 }
 
-  # عند دفع وسم إصدار (v*): «إصدار» مسودة في GitHub Releases فيه الملفات جاهزة للتنزيل المباشر.
-  # المسودة لا يراها إلا أصحاب المستودع حتى تنشرها بنفسك.
+  # نشر «إصدار» في GitHub Releases بعد نجاح النسختين — عند دفع وسم v* أو التشغيل اليدوي مع publish.
+  # الملفات تُرفع باسمين: باسم الإصدار (للأرشيف) وباسم ثابت (HashimERP-Setup.exe ...) حتى تبقى روابط
+  # «آخر إصدار» في الموقع والتطبيق ثابتة: .../releases/latest/download/<الاسم الثابت> — تنزيل مباشر بلا صفحة.
   release:
-    if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && (needs.windows-exe.result == 'success' || needs.android-apk.result == 'success')
+    if: >-
+      !cancelled() && needs.windows-exe.result == 'success' && needs.android-apk.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: [windows-exe, android-apk]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { path: dist }
-      - name: Draft release
+        with: { path: dl }
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          find dist -type f -exec ls -lh {} \;
-          files=$(find dist -type f)
+          mkdir out && find dl -type f -exec cp {} out/ \;
+          cd out
+          exe=$(ls HashimERP-Setup-*.exe); ver=${exe#HashimERP-Setup-}; ver=${ver%.exe}
+          [ -n "$ver" ] || { echo "::error::تعذّر معرفة رقم الإصدار"; exit 1; }
+          cp "$exe" HashimERP-Setup.exe
+          cp "HashimERP-$ver-arm64.apk" HashimERP-arm64.apk
+          cp "HashimERP-$ver-armv7.apk" HashimERP-armv7.apk
+          sha256sum HashimERP-Setup.exe HashimERP-arm64.apk HashimERP-armv7.apk "$exe" "HashimERP-$ver-arm64.apk" "HashimERP-$ver-armv7.apk" > SHA256SUMS.txt
+          rm -f *.sha256.txt
+          ls -lh
+          TAG="v$ver"
+          notes="هاشم للطيب $TAG
+          - Windows: HashimERP-Setup.exe
+          - Android (معظم الهواتف): HashimERP-arm64.apk
+          - Android (الأجهزة القديمة): HashimERP-armv7.apk
+          بصمات SHA-256 في SHA256SUMS.txt"
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" $files --clobber -R "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" * --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --draft=false --latest -R "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" $files --draft --title "هاشم للطيب $TAG" --notes "نسخة Windows (exe) و Android (apk). تحقق من سلامة الملفات بمقارنة بصمة SHA-256 مع ملفات .sha256.txt." -R "$GITHUB_REPOSITORY"
+            gh release create "$TAG" * --target "$GITHUB_SHA" --latest --title "هاشم للطيب $TAG" --notes "$notes" -R "$GITHUB_REPOSITORY"
           fi
+          echo "### ✓ نُشر $TAG" >> "$GITHUB_STEP_SUMMARY"
+          for f in HashimERP-Setup.exe HashimERP-arm64.apk HashimERP-armv7.apk; do
+            echo "- https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,22 +1,28 @@
 import { useEffect, useState } from 'react'
-import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp } from 'lucide-react'
+import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp, ChevronDown, Globe, Monitor, Smartphone } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { isIOS, iosBrowser, iosIsRtl, useCanInstall, useInstall, type IosBrowser } from '@/lib/pwaInstall'
 import { toast } from '@/store/toast.store'
+import { DOWNLOADS, devicePlatform, type DevicePlatform } from '@/lib/downloads'
 
 const SEEN_KEY = 'hashim-install-banner-seen'
 
 /**
- * زر «تنزيل التطبيق» في الشريط العلوي بجانب الإشعارات — ظاهر دائماً.
- * إن كان التطبيق مثبّتاً (أو نفتحه من داخل التطبيق نفسه) تظهر رسالة «التطبيق مثبّت بالفعل» بدل نافذة التثبيت.
+ * زر «تنزيل التطبيق» في الشريط العلوي بجانب الإشعارات — ظاهر دائماً، ويفتح قائمة:
+ *  - تثبيت كتطبيق ويب (أو رسالة «مثبّت بالفعل»، أو إرشادات الآيفون)
+ *  - تنزيل نسخة Windows أو Android مباشرة (آخر إصدار، بدون فتح أي صفحة)
+ * الخيار المناسب لجهاز المستخدم يظهر أولاً بعلامة «مُوصى به».
  */
 export function InstallButton() {
   const install = useInstall((s) => s.install)
+  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const platform = devicePlatform()
 
-  const onClick = async () => {
+  const installWeb = async () => {
     if (busy) return
     setBusy(true)
+    setOpen(false)
     try {
       const r = await install()
       if (r === 'installed') toast.success(t('التطبيق مثبّت بالفعل على هذا الجهاز'))
@@ -28,17 +34,61 @@ export function InstallButton() {
     }
   }
 
+  type Item = { key: string; icon: typeof Download; title: string; desc: string; href?: string; onClick?: () => void; for: DevicePlatform[] }
+  const items: Item[] = [
+    { key: 'web', icon: Globe, title: t('تثبيت كتطبيق ويب'), desc: platform === 'ios' ? t('للآيفون والآيباد — إضافة إلى الشاشة الرئيسية') : t('بدون تنزيل ملفات — من المتصفح مباشرة'), onClick: () => void installWeb(), for: ['ios', 'other'] },
+    { key: 'win', icon: Monitor, title: t('نسخة Windows'), desc: t('ملف تثبيت للكمبيوتر (exe)'), href: DOWNLOADS.windows, for: ['windows'] },
+    { key: 'android', icon: Smartphone, title: t('نسخة Android'), desc: t('لمعظم الهواتف الحديثة (apk)'), href: DOWNLOADS.android, for: ['android'] },
+    { key: 'android-old', icon: Smartphone, title: t('Android للأجهزة القديمة'), desc: t('إن لم تعمل النسخة السابقة على هاتفك'), href: DOWNLOADS.androidOld, for: [] },
+  ]
+  const sorted = [...items].sort((a, b) => Number(b.for.includes(platform)) - Number(a.for.includes(platform)))
+
   return (
-    <button
-      onClick={() => void onClick()}
-      disabled={busy}
-      title={t('تنزيل التطبيق')}
-      aria-label={t('تنزيل التطبيق')}
-      className="flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] disabled:opacity-60 sm:px-3"
-    >
-      <Download className="h-4 w-4" />
-      <span className="hidden sm:inline">{t('تنزيل التطبيق')}</span>
-    </button>
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        disabled={busy}
+        title={t('تنزيل التطبيق')}
+        aria-label={t('تنزيل التطبيق')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] disabled:opacity-60 sm:px-3"
+      >
+        <Download className="h-4 w-4" />
+        <span className="hidden sm:inline">{t('تنزيل التطبيق')}</span>
+        <ChevronDown className={`hidden h-3.5 w-3.5 transition sm:block ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
+      {open && (
+        <div role="menu" className="card fixed inset-x-2 top-16 z-50 overflow-hidden p-1.5 sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-80">
+          <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold text-stone-500">{t('اختر نسخة جهازك')}</div>
+          {sorted.map((it, i) => {
+            const recommended = i === 0 && it.for.includes(platform)
+            const body = (
+              <>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${recommended ? 'bg-brand-800 text-gold-200' : 'bg-cream-100 text-brand-700'}`}><it.icon className="h-[18px] w-[18px]" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-900">
+                    {it.title}
+                    {recommended && <span className="rounded-full bg-gold-100 px-1.5 py-0.5 text-[10px] font-semibold text-gold-800">{t('مُوصى به')}</span>}
+                  </span>
+                  <span className="block text-xs text-stone-500">{it.desc}</span>
+                </span>
+                {it.href && <Download className="h-4 w-4 shrink-0 text-stone-400" />}
+              </>
+            )
+            const cls = 'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start transition hover:bg-cream-100 focus-visible:bg-cream-100 focus-visible:outline-none'
+            return it.href ? (
+              <a key={it.key} role="menuitem" href={it.href} target="_blank" rel="noopener noreferrer" className={cls} onClick={() => setOpen(false)}>{body}</a>
+            ) : (
+              <button key={it.key} role="menuitem" type="button" className={cls} onClick={it.onClick}>{body}</button>
+            )
+          })}
+          <div className="mt-1 border-t border-cream-200 px-3 py-2 text-[11px] leading-relaxed text-stone-500">{t('النسخ تُنزَّل دائماً بآخر إصدار. على أندرويد اسمح بالتثبيت من هذا المصدر إن طُلب منك.')}</div>
+        </div>
+      )}
+    </div>
   )
 }
 

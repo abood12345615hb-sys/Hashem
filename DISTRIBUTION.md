@@ -1,9 +1,18 @@
 # تسليم نسختي Windows و Android
 
-## من أين أنزّل الملفات؟
+## روابط التنزيل للعملاء (ثابتة دائماً وتنزّل آخر إصدار)
 
-- **من وسم إصدار** (مثل `v9.4.0`): يُنشئ البناء «إصدار» مسودة في صفحة **Releases** فيه `HashimERP-Setup-x.y.z.exe` وملفات `apk` وبصمات SHA-256. المسودة لا يراها إلا أصحاب المستودع حتى تضغط **Publish**.
-- **من تشغيل يدوي** (Actions ← Build apps ← Run workflow): تجد الملفات في أسفل صفحة التشغيل تحت **Artifacts**.
+| النسخة | الرابط |
+| --- | --- |
+| Windows | https://hashem-two.vercel.app/download/windows |
+| Android (معظم الهواتف) | https://hashem-two.vercel.app/download/android |
+| Android (الأجهزة القديمة) | https://hashem-two.vercel.app/download/android-old |
+
+يبدأ التنزيل فوراً دون فتح أي صفحة. والقائمة نفسها موجودة في زر **«تنزيل التطبيق»** أعلى النظام، والخيار المناسب لجهاز المستخدم يظهر أولاً.
+
+## كيف يُنشر إصدار جديد؟
+
+من GitHub: Actions ← Build apps ← Run workflow، مع ترك **publish** مفعّلاً. بعد نجاح النسختين يُنشر «إصدار» في Releases بالملفات، فتصبح الروابط أعلاه تنزّل الإصدار الجديد تلقائياً. ارفع رقم الإصدار في `apps/web/package.json` و`apps/desktop/package.json` قبل كل إصدار جديد، وإلا تُستبدل ملفات الإصدار نفسه.
 
 كل ملف يُرفع كما هو، **بدون ضغطه في zip**. هذا يمنع رسالة WinRAR «Checksum error / The archive is corrupt». كانت تظهر لأن أداة الرفع القديمة كانت تلف ملف exe داخل zip غير مضغوط ببنية لا تقرؤها بعض البرامج جيداً.
 

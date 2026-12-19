@@ -4,6 +4,23 @@
   "installCommand": "npm install --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/download/windows",
+      "destination": "https://github.com/abood12345615hb-sys/Hashem/releases/latest/download/HashimERP-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/android",
+      "destination": "https://github.com/abood12345615hb-sys/Hashem/releases/latest/download/HashimERP-arm64.apk",
+      "permanent": false
+    },
+    {
+      "source": "/download/android-old",
+      "destination": "https://github.com/abood12345615hb-sys/Hashem/releases/latest/download/HashimERP-armv7.apk",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!assets/|.*\\..*).*)",
