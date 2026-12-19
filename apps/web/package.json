@@ -1,7 +1,7 @@
 {
   "name": "hashim-erp-web",
   "private": true,
-  "version": "9.3.1",
+  "version": "9.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "cap:ios": "npx cap open ios",
     "i18n": "node scripts/i18n-sync.mjs --fix",
     "i18n:check": "node scripts/i18n-sync.mjs --strict",
-    "prebuild": "node scripts/i18n-sync.mjs --fix --soft"
+    "prebuild": "node scripts/check-csp.mjs && node scripts/i18n-sync.mjs --fix --soft",
+    "check:csp": "node scripts/check-csp.mjs"
   },
   "dependencies": {
     "@capacitor-mlkit/barcode-scanning": "^6.0.0",
@@ -23,7 +24,7 @@
     "@capacitor/ios": "^6.1.0",
     "@capacitor/share": "^6.0.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.1.0",
-    "@hookform/resolvers": "^3.9.0",
+    "@hookform/resolvers": "^5.9.2",
     "@supabase/supabase-js": "^2.45.0",
     "@tanstack/react-query": "^5.56.0",
     "@zxing/browser": "^0.1.5",
@@ -31,15 +32,15 @@
     "clsx": "^2.1.1",
     "html2canvas": "^1.4.1",
     "jsbarcode": "^3.11.6",
-    "jspdf": "^3.0.3",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.441.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.53.0",
-    "react-router-dom": "^6.26.0",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.12.7",
-    "xlsx": "^0.18.5",
-    "zod": "^3.23.8",
+    "write-excel-file": "^4.1.20",
+    "zod": "^4.6.7",
     "zustand": "^4.5.5"
   },
   "devDependencies": {

@@ -7,5 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   server: { port: 5173, host: true },
-  build: { outDir: 'dist', target: 'es2020', sourcemap: false, chunkSizeWarningLimit: 1200 },
+  // نسخة الإنتاج: بدون خرائط مصدر، وبدون تعليقات التراخيص وأوامر debugger لتصغير الحجم
+  esbuild: { drop: ['debugger'], legalComments: 'none' },
+  build: { outDir: 'dist', target: 'es2020', sourcemap: false, minify: 'esbuild', cssMinify: true, reportCompressedSize: false, chunkSizeWarningLimit: 1200 },
 })

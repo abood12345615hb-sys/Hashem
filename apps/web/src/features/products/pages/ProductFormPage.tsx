@@ -15,7 +15,7 @@ import { HeaderSkeleton, Skeleton } from '@/components/ui/Skeleton'
 import { fetchProductPrices, useCanViewCost, useCanViewWholesale } from '@/lib/costs'
 import { prepareUpload } from '@/lib/compress'
 
-const num = (label: string) => z.number({ invalid_type_error: `${label}: أدخل رقماً` }).min(0, `${label}: لا يقل عن صفر`)
+const num = (label: string) => z.number({ error: `${label}: أدخل رقماً` }).min(0, `${label}: لا يقل عن صفر`)
 
 const SIZES = ['50 ملي', '80 ملي', '100 ملي']
 const schema = z.object({

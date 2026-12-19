@@ -5,6 +5,13 @@ const config: CapacitorConfig = {
   appName: 'هاشم للطيب',
   webDir: 'dist',
   server: { androidScheme: 'https' },
+  // نسخة الإصدار (Release): لا تصحيح للـ WebView من الكمبيوتر، ولا محتوى http مختلط، ولا سجلات في الإنتاج
+  loggingBehavior: 'none',
+  android: {
+    webContentsDebuggingEnabled: false,
+    allowMixedContent: false,
+    captureInput: false,
+  },
 }
 
 export default config

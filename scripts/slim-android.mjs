@@ -34,10 +34,23 @@ if (!g.includes('HASHIM_SLIM')) {
     lint { checkReleaseBuilds false; abortOnError false }
 `
   g = g.replace(/buildTypes\s*\{/, `${extra}    buildTypes {`)
-  g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.release')
+  g = g.replace(/minifyEnabled\s+false/, 'minifyEnabled true\n            shrinkResources true\n            debuggable false\n            jniDebuggable false\n            crunchPngs true\n            signingConfig signingConfigs.release')
   g = g.replace('proguard-android.txt', 'proguard-android-optimize.txt')
   fs.writeFileSync(gradle, g)
   console.log('✓ Android: R8 + shrinkResources + ABI splits + resConfigs')
+}
+
+// رقم الإصدار: versionCode يزيد مع كل بناء (رقم تشغيل GitHub Actions) ليُثبَّت التحديث فوق النسخة السابقة،
+// و versionName من package.json — بدونهما يبقى كل APK بالإصدار 1 / 1.0
+{
+  let g2 = fs.readFileSync(gradle, 'utf8')
+  const pkg = JSON.parse(fs.readFileSync(path.join(web, 'package.json'), 'utf8'))
+  const code = parseInt(process.env.HASHIM_VERSION_CODE || '', 10)
+  const name = process.env.HASHIM_VERSION_NAME || pkg.version
+  if (Number.isFinite(code) && code > 0) g2 = g2.replace(/versionCode\s+\d+/, `versionCode ${code}`)
+  if (name) g2 = g2.replace(/versionName\s+"[^"]*"/, `versionName "${name}"`)
+  fs.writeFileSync(gradle, g2)
+  console.log(`✓ Android: الإصدار ${name}${Number.isFinite(code) && code > 0 ? ` (${code})` : ''}`)
 }
 
 const pro = path.join(web, 'android/app/proguard-rules.pro')

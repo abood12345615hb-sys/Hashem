@@ -21,7 +21,7 @@ export default function SetupPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setMsg('')
-    if (f.password.length < 6) return setMsg('كلمة المرور 6 أحرف على الأقل')
+    if (f.password.length < 10) return setMsg('كلمة المرور 10 أحرف على الأقل')
     if (f.password !== f.confirm) return setMsg('كلمتا المرور غير متطابقتين')
     setBusy(true)
     const { data, error } = await supabase.functions.invoke('manage-user', { body: { action: 'bootstrap', ...f } })

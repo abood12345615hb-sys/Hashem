@@ -35,7 +35,7 @@ function createWindow() {
     width: 1366, height: 860, minWidth: 1000, minHeight: 640, show: false,
     title: 'هاشم للطيب', backgroundColor: '#faf6ee', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
   })
   win.once('ready-to-show', () => { win.maximize(); win.show() })
   win.loadURL('app://hashim/')
@@ -53,7 +53,7 @@ app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url)
     let file = path.normalize(path.join(WEB_DIR, decodeURIComponent(pathname)))
-    if (!file.startsWith(WEB_DIR)) return new Response('forbidden', { status: 403 })
+    if (file !== WEB_DIR && !file.startsWith(WEB_DIR + path.sep)) return new Response('forbidden', { status: 403 })
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(WEB_DIR, 'index.html') // توجيه الصفحات (SPA)
     return net.fetch(pathToFileURL(file).toString())
   })
@@ -66,7 +66,8 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'عرض', submenu: [{ role: 'reload', label: 'تحديث' }, { role: 'togglefullscreen', label: 'ملء الشاشة' },
       { role: 'zoomIn', label: 'تكبير' }, { role: 'zoomOut', label: 'تصغير' }, { role: 'resetZoom', label: 'الحجم الأصلي' },
-      { type: 'separator' }, { role: 'toggleDevTools', label: 'أدوات المطور' }] },
+      // أدوات المطور في نسخة التطوير فقط (لا تظهر في النسخة المثبّتة لدى المستخدمين)
+      ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools', label: 'أدوات المطور' }])] },
   ]))
   createWindow()
 })

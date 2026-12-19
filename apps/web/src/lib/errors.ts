@@ -132,6 +132,13 @@ const MAP: Record<string, string> = {
   INVALID_INVOICE: 'الفاتورة غير صالحة',
   USE_PAYROLL_SCREEN: 'الاحتساب والاعتماد والصرف تتم من شاشة الرواتب فقط',
   SUPER_ADMIN_LOCKED: 'مدير النظام يملك كل الصلاحيات ولا يمكن تقييده',
+  // Patch 36: محفّزات الحماية على profiles / roles / role_permissions
+  SUPER_ADMIN_PROTECTED: 'حساب ودور مدير النظام لا يعدّلهما إلا مدير النظام',
+  SUPER_ADMIN_ROLE_RESERVED: 'لا يمنح دور مدير النظام إلا مدير النظام',
+  SELF_ACCOUNT_LOCKED: 'لا يمكنك تغيير دورك أو فرعك أو حالة حسابك بنفسك',
+  SELF_ROLE_LOCKED: 'لا يمكنك تعديل دورك أنت',
+  ROLE_CODE_LOCKED: 'رمز الدور لا يغيّره إلا مدير النظام',
+  ROLE_PERMISSIONS_LOCKED: 'لا يمكنك تعديل صلاحيات دورك أو صلاحيات دور مدير النظام',
   CANNOT_EDIT_SELF: 'لا يمكنك تعديل صلاحياتك بنفسك',
   CANNOT_GRANT_UNOWNED: 'لا يمكنك منح صلاحية لا تملكها أنت',
   CANNOT_BLOCK_SELF: 'لا يمكنك حظر الجهاز الذي تستخدمه الآن',

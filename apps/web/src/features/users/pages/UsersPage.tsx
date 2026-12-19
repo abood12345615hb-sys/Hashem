@@ -64,7 +64,7 @@ export default function UsersPage() {
     setBusy(true)
     try {
       if (modal === 'create') {
-        if (!f.username || f.password.length < 6) throw new Error('اسم المستخدم وكلمة مرور (6+ أحرف) مطلوبان')
+        if (!f.username || f.password.length < 10) throw new Error('اسم المستخدم وكلمة مرور (10 أحرف على الأقل) مطلوبان')
         await callManage({ action: 'create', username: f.username, password: f.password, full_name: f.full_name, role_id: f.role_id, branch_id: f.branch_id, employee_id: f.employee_id || null, phone: f.phone || null })
       } else {
         const { error } = await supabase.from('profiles').update({ full_name: f.full_name, role_id: f.role_id, branch_id: f.branch_id, employee_id: f.employee_id || null, phone: f.phone || null }).eq('id', f.id)
@@ -79,6 +79,7 @@ export default function UsersPage() {
     try { await callManage({ action: 'set_active', user_id: u.id, active: !u.is_active }); toast.success('تم التحديث'); refresh() } catch (e) { toast.error(errMsg(e)) }
   }
   const resetPw = async () => {
+    if (pw.length < 10) return toast.error('كلمة المرور 10 أحرف على الأقل')
     setBusy(true)
     try { await callManage({ action: 'reset_password', user_id: pwFor.id, password: pw }); toast.success('تم تغيير كلمة المرور'); setPwFor(null); setPw('') }
     catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
@@ -111,7 +112,7 @@ export default function UsersPage() {
           <Field label="الهاتف"><Input dir="ltr" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
           {modal === 'create' && <>
             <Field label="اسم المستخدم *" hint="يُحوَّل داخلياً إلى username@hashim.local"><Input dir="ltr" value={f.username} onChange={(e) => set('username', e.target.value)} /></Field>
-            <Field label="كلمة المرور *" hint="6 أحرف على الأقل"><Input type="password" value={f.password} onChange={(e) => set('password', e.target.value)} /></Field></>}
+            <Field label="كلمة المرور *" hint="10 أحرف على الأقل"><Input type="password" value={f.password} onChange={(e) => set('password', e.target.value)} /></Field></>}
           <Field label="الدور *"><Select value={f.role_id} onChange={(e) => set('role_id', e.target.value)}><option value="">— اختر —</option>{lk?.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
           <Field label="الفرع *"><Select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value="">— اختر —</option>{lk?.branches.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
           <Field label="الموظف المرتبط" className="sm:col-span-2" hint="يُربط حساب البائع بملفه (للعمولات)"><Select value={f.employee_id} onChange={(e) => set('employee_id', e.target.value)}><option value="">— بدون —</option>{lk?.employees.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</Select></Field>
@@ -120,7 +121,7 @@ export default function UsersPage() {
 
       <Modal open={!!pwFor} onClose={() => setPwFor(null)} title={`كلمة مرور جديدة: ${pwFor?.full_name ?? ''}`} size="sm"
         footer={<><Button variant="secondary" onClick={() => setPwFor(null)}>إلغاء</Button><Button loading={busy} onClick={resetPw}>تغيير</Button></>}>
-        <Field label="كلمة المرور الجديدة"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label="كلمة المرور الجديدة" hint="10 أحرف على الأقل"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
       </Modal>
     </>
   )

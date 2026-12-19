@@ -1,7 +1,7 @@
 {
   "name": "hashim-erp-desktop",
   "productName": "Hashim ERP",
-  "version": "9.3.0",
+  "version": "9.4.0",
   "description": "هاشم للطيب والعطور — نسخة سطح المكتب (Windows)",
   "author": "Hashim Perfumes",
   "private": true,
@@ -14,13 +14,13 @@
     "dist:portable": "npm run build:web && electron-builder --win portable --x64"
   },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^24.13.3"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.hashim.erp",
     "productName": "Hashim ERP",
-    "copyright": "Hashim Perfumes",
+    "copyright": "© 2026 Hashim Perfumes",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -50,7 +50,15 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "HashimERP-Setup-${version}.${ext}"
+      "artifactName": "HashimERP-Setup-${version}.${ext}",
+      "requestedExecutionLevel": "asInvoker",
+      "legalTrademarks": "Hashim Perfumes",
+      "signtoolOptions": {
+        "sign": "./sign.cjs",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
     "portable": {
       "artifactName": "HashimERP-Portable-${version}.${ext}"
@@ -72,7 +80,10 @@
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "differentialPackage": false,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "packElevateHelper": false,
+      "warningsAsErrors": false,
+      "artifactName": "HashimERP-Setup-${version}.${ext}"
     },
     "compression": "maximum",
     "asar": true,
@@ -80,6 +91,7 @@
       "ar",
       "en-US"
     ],
-    "removePackageScripts": true
+    "removePackageScripts": true,
+    "afterPack": "./afterPack.cjs"
   }
 }

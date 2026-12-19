@@ -2,19 +2,39 @@ import { useEffect, useState } from 'react'
 import { Download, X, Share, PlusSquare } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { isIOS, useCanInstall, useInstall } from '@/lib/pwaInstall'
+import { toast } from '@/store/toast.store'
 
 const SEEN_KEY = 'hashim-install-banner-seen'
 
-/** زر «تنزيل التطبيق» في الشريط العلوي بجانب الإشعارات — يظهر تلقائياً فقط عند إمكانية التثبيت */
+/**
+ * زر «تنزيل التطبيق» في الشريط العلوي بجانب الإشعارات — ظاهر دائماً.
+ * إن كان التطبيق مثبّتاً (أو نفتحه من داخل التطبيق نفسه) تظهر رسالة «التطبيق مثبّت بالفعل» بدل نافذة التثبيت.
+ */
 export function InstallButton() {
-  const can = useCanInstall()
   const install = useInstall((s) => s.install)
-  if (!can) return null
+  const [busy, setBusy] = useState(false)
+
+  const onClick = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await install()
+      if (r === 'installed') toast.success(t('التطبيق مثبّت بالفعل على هذا الجهاز'))
+      else if (r === 'likely-installed') toast.success(t('التطبيق مثبّت بالفعل على هذا الجهاز — تجده على سطح المكتب أو في قائمة التطبيقات'))
+      else if (r === 'accepted') toast.success(t('تم تثبيت التطبيق بنجاح'))
+      else if (r === 'unsupported') toast.info(t('متصفحك لا يدعم التثبيت المباشر — افتح النظام من Chrome أو Edge ثم اضغط «تنزيل التطبيق»'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <button
-      onClick={() => void install()}
+      onClick={() => void onClick()}
+      disabled={busy}
       title={t('تنزيل التطبيق')}
-      className="flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] sm:px-3"
+      aria-label={t('تنزيل التطبيق')}
+      className="flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] disabled:opacity-60 sm:px-3"
     >
       <Download className="h-4 w-4" />
       <span className="hidden sm:inline">{t('تنزيل التطبيق')}</span>

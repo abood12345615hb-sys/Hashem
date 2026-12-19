@@ -14,6 +14,7 @@ enabled = true
 site_url = "http://localhost:5173"
 additional_redirect_urls = ["http://localhost:5173/login"]
 enable_signup = false           # لا تسجيل ذاتي: الحسابات يُنشئها المدير فقط
+minimum_password_length = 10    # Patch 36: مطابق لفحص دالة manage-user
 
 [auth.email]
 enable_signup = false
