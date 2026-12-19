@@ -14,6 +14,32 @@ export const isIOS = () =>
   typeof navigator !== 'undefined' &&
   (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 
+/**
+ * أين يجد مستخدم iOS زر «إضافة إلى الشاشة الرئيسية» — يختلف حسب المتصفح وإصدار Safari والجهاز:
+ *  - safari26: Safari 26+ على الآيفون — زر المشاركة صار داخل قائمة «⋯» في الشريط السفلي
+ *  - safari:   Safari الأقدم على الآيفون — زر المشاركة في منتصف الشريط السفلي
+ *  - ipad:     Safari على الآيباد — زر المشاركة أعلى يمين الشاشة
+ *  - chrome:   Chrome على iOS — زر المشاركة داخل شريط العنوان في الأعلى
+ *  - menu:     Edge / Firefox على iOS — المشاركة من قائمة «⋯» في الأسفل
+ *  - inapp:    متصفح داخل تطبيق (فيسبوك، إنستغرام، تيك توك...) — لا يمكن الإضافة منه، يجب الفتح في Safari
+ */
+export type IosBrowser = 'safari26' | 'safari' | 'ipad' | 'chrome' | 'menu' | 'inapp'
+
+export function iosBrowser(): IosBrowser {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  if (/FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|Twitter|GSA\/|Pinterest|LinkedInApp/i.test(ua)) return 'inapp'
+  if (/CriOS/i.test(ua)) return 'chrome'
+  if (/FxiOS|EdgiOS|OPiOS|YaBrowser/i.test(ua)) return 'menu'
+  const iPad = /ipad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  if (iPad) return 'ipad'
+  // Safari 26 يثبّت رقم iOS في الـ UA، لكن رقم «Version/» يبقى صحيحاً
+  const v = parseInt(ua.match(/Version\/(\d+)/)?.[1] ?? '0', 10)
+  return v >= 26 ? 'safari26' : 'safari'
+}
+
+/** واجهة iOS بلغة تُكتب من اليمين (العربية...) تعكس مواضع أزرار الشريط */
+export const iosIsRtl = () => typeof navigator !== 'undefined' && /^(ar|he|fa|ur)\b/i.test(navigator.language || '')
+
 /** داخل تطبيق مثبّت أصلاً (جوال Capacitor / ويندوز Electron / PWA مثبّت): لا حاجة لزر التنزيل */
 export const isInstalledContext = () => isNative() || !!(window as any).hashimDesktop || isStandalone()
 

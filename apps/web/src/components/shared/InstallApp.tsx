@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Download, X, Share, PlusSquare } from 'lucide-react'
+import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp } from 'lucide-react'
 import { t } from '@/lib/i18n'
-import { isIOS, useCanInstall, useInstall } from '@/lib/pwaInstall'
+import { isIOS, iosBrowser, iosIsRtl, useCanInstall, useInstall, type IosBrowser } from '@/lib/pwaInstall'
 import { toast } from '@/store/toast.store'
 
 const SEEN_KEY = 'hashim-install-banner-seen'
@@ -78,24 +78,123 @@ export function InstallBanner() {
   )
 }
 
-/** إرشادات iOS: سفاري لا يدعم نافذة التثبيت التلقائية، فتُعرض خطوات «إضافة إلى الشاشة الرئيسية» */
+type Step = { icon: typeof Share; text: string; hint?: string }
+
+/** خطوات الإضافة حسب المتصفح على iOS (أسماء الأزرار كما تظهر في واجهة iOS العربية) */
+function iosSteps(kind: IosBrowser): Step[] {
+  const add: Step = { icon: PlusSquare, text: t('اختر «إضافة إلى الشاشة الرئيسية»'), hint: t('إن لم تجده، مرّر القائمة للأسفل أو اضغط «عرض المزيد»') }
+  const confirm: Step = { icon: Check, text: t('اضغط «إضافة» في أعلى الشاشة'), hint: t('سيظهر التطبيق بشعار هاشم على الشاشة الرئيسية ويفتح بملء الشاشة') }
+  switch (kind) {
+    case 'safari26':
+      return [
+        { icon: MoreHorizontal, text: t('اضغط زر «⋯» في الشريط السفلي بجانب العنوان'), hint: t('السهم المتحرك يشير إلى مكانه') },
+        { icon: Share, text: t('اختر «مشاركة»') },
+        add,
+        { icon: Check, text: t('تأكد أن «فتح كتطبيق ويب» مفعّل، ثم اضغط «إضافة»'), hint: confirm.hint },
+      ]
+    case 'safari':
+      return [{ icon: Share, text: t('اضغط زر المشاركة في منتصف الشريط السفلي'), hint: t('المربع الذي يخرج منه سهم للأعلى — السهم المتحرك يشير إليه') }, add, confirm]
+    case 'ipad':
+      return [{ icon: Share, text: t('اضغط زر المشاركة في أعلى الشاشة بجانب شريط العنوان'), hint: t('السهم المتحرك يشير إلى مكانه') }, add, confirm]
+    case 'chrome':
+      return [{ icon: Share, text: t('اضغط زر المشاركة داخل شريط العنوان في أعلى الشاشة'), hint: t('السهم المتحرك يشير إلى مكانه') }, add, confirm]
+    case 'menu':
+      return [{ icon: MoreHorizontal, text: t('افتح قائمة المتصفح «⋯» في الأسفل') }, { icon: Share, text: t('اختر «مشاركة»') }, add, confirm]
+    default:
+      return []
+  }
+}
+
+/** سهم متحرك يشير إلى زر المشاركة/القائمة في شريط المتصفح نفسه (خارج الصفحة) */
+function PointerArrow({ kind }: { kind: IosBrowser }) {
+  const rtl = iosIsRtl()
+  // المواضع تقريبية حسب تصميم كل متصفح، وتنعكس في واجهة iOS العربية
+  const pos: Record<string, string> = {
+    safari26: `bottom-1 ${rtl ? 'left-3' : 'right-3'}`,
+    safari: 'bottom-1 left-1/2 -translate-x-1/2',
+    menu: `bottom-1 ${rtl ? 'left-3' : 'right-3'}`,
+    ipad: `top-1 ${rtl ? 'left-24' : 'right-24'}`,
+    chrome: `top-1 ${rtl ? 'left-12' : 'right-12'}`,
+  }
+  if (!pos[kind]) return null
+  const up = kind === 'ipad' || kind === 'chrome'
+  const Arrow = up ? ArrowUp : ArrowDown
+  return (
+    <div aria-hidden className={`pointer-events-none fixed z-[71] ${pos[kind]}`} style={up ? { top: 'calc(env(safe-area-inset-top) + 4px)' } : { bottom: 'calc(env(safe-area-inset-bottom) + 4px)' }}>
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gold-500 text-white shadow-lg ring-4 ring-gold-200/70 motion-safe:animate-bounce">
+        <Arrow className="h-7 w-7" strokeWidth={2.75} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * إرشادات iOS: لا يسمح Safari لأي موقع بفتح نافذة التثبيت تلقائياً (قيد من Apple)،
+ * فتُعرض خطوات «إضافة إلى الشاشة الرئيسية» المطابقة لمتصفح المستخدم وإصداره، مع سهم يشير إلى الزر الصحيح.
+ */
 export function IosInstallHelp() {
   const open = useInstall((s) => s.iosHelp)
   const setOpen = useInstall((s) => s.setIosHelp)
+  const [copied, setCopied] = useState(false)
   if (!open || !isIOS()) return null
+
+  const kind = iosBrowser()
+  const steps = iosSteps(kind)
+  const arrowAtBottom = kind === 'safari26' || kind === 'safari' || kind === 'menu'
+  const close = () => { setOpen(false); setCopied(false) }
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(location.origin); setCopied(true) } catch { /* الحافظة غير متاحة */ }
+  }
+
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={() => setOpen(false)}>
-      <div className="card w-full max-w-sm bg-surface p-5" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
-        <div className="mb-3 flex items-center gap-3">
-          <img src="/icons/icon-192.png" alt="" className="h-12 w-12 rounded-2xl border border-cream-300" />
-          <b className="text-brand-900">{t('تثبيت هاشم للطيب على الآيفون')}</b>
+    <div
+      className={`fixed inset-0 z-[70] flex justify-center bg-black/45 p-3 ${arrowAtBottom ? 'items-start pt-[calc(env(safe-area-inset-top)+12px)]' : 'items-end pb-[calc(env(safe-area-inset-bottom)+12px)]'}`}
+      onClick={close}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ios-install-title"
+    >
+      <PointerArrow kind={kind} />
+      <div className="card relative w-full max-w-sm bg-surface p-5 shadow-soft" onClick={(e) => e.stopPropagation()}>
+        <button className="absolute end-3 top-3 rounded-lg p-1.5 text-stone-400 hover:bg-cream-200" onClick={close} aria-label={t('إغلاق')}><X className="h-4 w-4" /></button>
+        <div className="mb-4 flex items-center gap-3 pe-6">
+          <img src="/icons/icon-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-cream-300" />
+          <div className="min-w-0">
+            <b id="ios-install-title" className="block text-brand-900">{t('تثبيت هاشم للطيب على الآيفون')}</b>
+            <span className="text-xs text-stone-500">{t('خطوات بسيطة تتم مرة واحدة فقط')}</span>
+          </div>
         </div>
-        <ol className="space-y-3 text-sm text-stone-700">
-          <li className="flex items-start gap-2"><Share className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span>{t('اضغط زر المشاركة في أسفل متصفح سفاري')}</span></li>
-          <li className="flex items-start gap-2"><PlusSquare className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span>{t('اختر «إضافة إلى الشاشة الرئيسية»')}</span></li>
-          <li className="flex items-start gap-2"><Download className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span>{t('اضغط «إضافة» وسيظهر التطبيق بشعار هاشم')}</span></li>
-        </ol>
-        <button className="btn mt-4 w-full bg-brand-800 text-white hover:bg-brand-900" onClick={() => setOpen(false)}>{t('حسناً')}</button>
+
+        {kind === 'inapp' ? (
+          <div className="space-y-3 text-sm text-stone-700">
+            <p>{t('هذا المتصفح داخل تطبيق آخر ولا يسمح بإضافة النظام إلى الشاشة الرئيسية.')}</p>
+            <ol className="space-y-2">
+              <li className="flex items-start gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-white">1</span><span>{t('انسخ رابط النظام من الزر أدناه')}</span></li>
+              <li className="flex items-start gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-white">2</span><span>{t('افتح Safari والصق الرابط، ثم اضغط «تنزيل التطبيق» مرة أخرى')}</span></li>
+            </ol>
+            <button className="btn w-full border border-gold-300 bg-gold-50 text-gold-800 hover:bg-gold-100" onClick={() => void copyLink()}>
+              {copied ? <><Check className="h-4 w-4" /> {t('تم نسخ الرابط')}</> : <><Copy className="h-4 w-4" /> {t('نسخ الرابط')}</>}
+            </button>
+          </div>
+        ) : (
+          <ol className="space-y-3">
+            {steps.map((st, i) => (
+              <li key={i} className="flex items-start gap-3">
+                <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cream-100 text-brand-700">
+                  <st.icon className="h-5 w-5" />
+                  <span className="absolute -top-1.5 -start-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand-800 text-[11px] font-bold text-white">{i + 1}</span>
+                </span>
+                <div className="min-w-0 pt-1 text-sm">
+                  <div className="font-medium text-stone-800">{st.text}</div>
+                  {st.hint && <div className="mt-0.5 text-xs text-stone-500">{st.hint}</div>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <button className="btn mt-5 w-full bg-brand-800 text-white hover:bg-brand-900" onClick={close}>{t('حسناً')}</button>
+        <p className="mt-2 text-center text-[11px] text-stone-400">{t('Apple لا تسمح للمواقع بالتثبيت التلقائي على الآيفون، لذلك تتم الإضافة يدوياً')}</p>
       </div>
     </div>
   )
