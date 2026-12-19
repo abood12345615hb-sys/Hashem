@@ -15,3 +15,12 @@ const walk = (d) => {
 }
 walk(dist)
 console.log(`✓ تقليص dist: حُذف ${removed} ملف (${(bytes / 1048576).toFixed(2)} MB)`)
+
+// حماية: لا تُغلَّف نسخة بلا قيم ربط Supabase (وإلا تفتح شاشة «مطلوب ربط Supabase» عند العميل)
+const js = fs.readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.js'))
+const linked = js.some((f) => /https:\/\/(?!xxxx\.)[a-z0-9]+\.supabase\.co/.test(fs.readFileSync(path.join(dist, 'assets', f), 'utf8')))
+if (!linked) {
+  console.error('✗ البناء لا يحتوي عنوان Supabase — تأكد من apps/web/.env.production أو VITE_SUPABASE_URL')
+  process.exit(1)
+}
+console.log('✓ البناء مربوط بـ Supabase')

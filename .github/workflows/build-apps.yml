@@ -2,7 +2,7 @@
 # التشغيل: Actions → Build apps → Run workflow (ينشر إصداراً تلقائياً)، أو دفع وسم إصدار مثل v9.4.0
 #
 # Secrets (Settings → Secrets and variables → Actions):
-#   مطلوبة:   VITE_SUPABASE_URL , VITE_SUPABASE_ANON_KEY        ← المفتاح العام (anon) فقط، لا تضع service_role أبداً
+#   اختيارية: VITE_SUPABASE_URL , VITE_SUPABASE_ANON_KEY        ← تتجاوز القيم العامة في apps/web/.env.production (anon فقط، لا service_role أبداً)
 #   أندرويد:  ANDROID_KEYSTORE_BASE64 , ANDROID_KEYSTORE_PASSWORD , ANDROID_KEY_ALIAS
 #             توقيع ثابت: بدونه يُوقَّع كل بناء بمفتاح مختلف، فلا يُحدَّث التطبيق فوق القديم ويشكّ فيه Play Protect
 #   ويندوز:   ES_USERNAME , ES_PASSWORD , ES_CREDENTIAL_ID , ES_TOTP_SECRET   (اختيارية — شهادة توقيع SSL.com eSigner)
@@ -48,10 +48,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 22, cache: npm, cache-dependency-path: 'apps/*/package-lock.json' }
 
+      # قيم الربط العامة (anon) في apps/web/.env.production داخل المستودع؛ الـ Secrets (إن وُجدت) لها الأولوية
       - name: Supabase env
         shell: bash
+        env:
+          SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SB_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_CURRENCY_LABEL=ر.ع.\n' "${{ secrets.VITE_SUPABASE_URL }}" "${{ secrets.VITE_SUPABASE_ANON_KEY }}" > apps/web/.env
+          if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+            printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$SB_URL" "$SB_KEY" > apps/web/.env.production.local
+            echo "✓ قيم Supabase من الـ Secrets"
+          else
+            grep -q '^VITE_SUPABASE_URL=https://' apps/web/.env.production || { echo "::error::لا توجد قيم Supabase (لا Secrets ولا apps/web/.env.production)"; exit 1; }
+            echo "✓ قيم Supabase من apps/web/.env.production"
+          fi
 
       - run: npm --prefix apps/web ci --no-audit --no-fund
       - run: npm --prefix apps/desktop ci --no-audit --no-fund
@@ -139,9 +149,20 @@ jobs:
               -alias "$HASHIM_KS_ALIAS" -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Hashim Perfumes, O=Hashim Perfumes, C=OM"
           fi
 
+      # قيم الربط العامة (anon) في apps/web/.env.production داخل المستودع؛ الـ Secrets (إن وُجدت) لها الأولوية
       - name: Supabase env
+        shell: bash
+        env:
+          SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SB_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_CURRENCY_LABEL=ر.ع.\n' "${{ secrets.VITE_SUPABASE_URL }}" "${{ secrets.VITE_SUPABASE_ANON_KEY }}" > apps/web/.env
+          if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+            printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$SB_URL" "$SB_KEY" > apps/web/.env.production.local
+            echo "✓ قيم Supabase من الـ Secrets"
+          else
+            grep -q '^VITE_SUPABASE_URL=https://' apps/web/.env.production || { echo "::error::لا توجد قيم Supabase (لا Secrets ولا apps/web/.env.production)"; exit 1; }
+            echo "✓ قيم Supabase من apps/web/.env.production"
+          fi
       - run: npm --prefix apps/web ci --no-audit --no-fund
       - run: npm --prefix apps/web run build
         env:
