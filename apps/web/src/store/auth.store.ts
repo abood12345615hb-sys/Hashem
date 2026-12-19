@@ -147,6 +147,8 @@ export const useAuth = create<AuthState>((set, get) => ({
     const uid = get().session?.user.id
     if (uid) try { localStorage.removeItem(PKEY(uid)) } catch { /* */ }
     try { await supabase.rpc('fn_log_event', { p_action: 'logout', p_module: 'security' }) } catch { /* دون اتصال */ }
+    // هذا الجهاز لا يستقبل إشعارات حساب خرج منه
+    try { const { disablePush } = await import('@/lib/push'); await disablePush(false) } catch { /* */ }
     await supabase.auth.signOut()
     set({ session: null, profile: null, permissions: new Set(), deviceStatus: null })
   },

@@ -135,3 +135,92 @@ if (fs.existsSync(plist)) {
   fs.writeFileSync(plist, p)
   console.log('✓ iOS: اسم التطبيق «هاشم للطيب»')
 }
+
+// ───── الإشعارات (Firebase Cloud Messaging) ─────
+// تُفعَّل لكل منصة فقط إن وُجد ملف إعدادها في apps/web/branding/firebase (انظر README هناك)
+const fbDir = path.join(brand, 'firebase')
+
+// Android: ملف google-services.json + أيقونة الإشعار البيضاء ولونها والقناة الافتراضية
+const gsJson = path.join(fbDir, 'google-services.json')
+if (fs.existsSync(resDir) && fs.existsSync(gsJson)) {
+  const cfg = JSON.parse(fs.readFileSync(gsJson, 'utf8'))
+  const pkgs = (cfg.client ?? []).map((c) => c.client_info?.android_client_info?.package_name)
+  if (!pkgs.includes('com.hashim.erp')) {
+    console.error('✗ google-services.json لا يحتوي الحزمة com.hashim.erp — أضف تطبيق Android بهذا الاسم في Firebase')
+    process.exit(1)
+  }
+  fs.copyFileSync(gsJson, path.join(web, 'android/app/google-services.json'))
+  const colors = path.join(resDir, 'values/notification_color.xml')
+  fs.writeFileSync(colors, '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="notification_color">#7A5230</color>\n</resources>\n')
+  let m = fs.readFileSync(manifest, 'utf8')
+  const metas = [
+    ['com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_notify"'],
+    ['com.google.firebase.messaging.default_notification_color', 'android:resource="@color/notification_color"'],
+    ['com.google.firebase.messaging.default_notification_channel_id', 'android:value="hashim_default"'],
+    ['firebase_analytics_collection_enabled', 'android:value="false"'],
+  ]
+  for (const [name, val] of metas) {
+    if (!m.includes(name)) m = m.replace('</application>', `    <meta-data android:name="${name}" ${val} />\n    </application>`)
+  }
+  fs.writeFileSync(manifest, m)
+  console.log('✓ Android: الإشعارات مفعّلة (Firebase)')
+} else if (fs.existsSync(resDir)) console.log('• Android: لا يوجد branding/firebase/google-services.json — الإشعارات معطّلة في هذه النسخة')
+
+// iOS: GoogleService-Info.plist + صلاحية الإشعارات + تمرير رمز APNs إلى Firebase
+const gsPlist = path.join(fbDir, 'GoogleService-Info.plist')
+const iosApp = path.join(web, 'ios/App/App')
+if (fs.existsSync(iosApp) && fs.existsSync(gsPlist)) {
+  fs.copyFileSync(gsPlist, path.join(iosApp, 'GoogleService-Info.plist'))
+
+  // الصلاحية: aps-environment (production لنسخ TestFlight / App Store)
+  fs.writeFileSync(path.join(iosApp, 'App.entitlements'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>aps-environment</key>
+\t<string>${process.env.HASHIM_APS_ENV || 'production'}</string>
+</dict>
+</plist>
+`)
+
+  // ملف المشروع: إضافة GoogleService-Info.plist للموارد + ربط ملف الصلاحيات
+  const pbx = path.join(web, 'ios/App/App.xcodeproj/project.pbxproj')
+  let x = fs.readFileSync(pbx, 'utf8')
+  if (!x.includes('GoogleService-Info.plist')) {
+    const FREF = 'A1B2C3D4E5F6A7B8C9D0E1F2', BFILE = 'A1B2C3D4E5F6A7B8C9D0E1F3'
+    x = x.replace('/* End PBXBuildFile section */', `\t\t${BFILE} /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = ${FREF} /* GoogleService-Info.plist */; };\n/* End PBXBuildFile section */`)
+      .replace('/* End PBXFileReference section */', `\t\t${FREF} /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };\n/* End PBXFileReference section */`)
+      .replace(/(\n(\t+)[0-9A-F]{24} \/\* Info\.plist \*\/,\n)/, `$1$2${FREF} /* GoogleService-Info.plist */,\n`)
+      .replace(/(isa = PBXResourcesBuildPhase;[\s\S]*?files = \(\n)/, `$1\t\t\t\t${BFILE} /* GoogleService-Info.plist in Resources */,\n`)
+  }
+  if (!x.includes('CODE_SIGN_ENTITLEMENTS')) x = x.replace(/(\n(\t+)INFOPLIST_FILE = App\/Info\.plist;)/g, `\n$2CODE_SIGN_ENTITLEMENTS = App/App.entitlements;$1`)
+  fs.writeFileSync(pbx, x)
+
+  // Info.plist: استقبال الإشعارات في الخلفية
+  let p = fs.readFileSync(plist, 'utf8')
+  if (!p.includes('<key>UIBackgroundModes</key>'))
+    p = p.replace(/<\/dict>\s*<\/plist>\s*$/, '\t<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>remote-notification</string>\n\t</array>\n</dict>\n</plist>\n')
+  fs.writeFileSync(plist, p)
+
+  // AppDelegate: تمرير رمز APNs والإشعارات الصامتة إلى الإضافة
+  const delegate = path.join(iosApp, 'AppDelegate.swift')
+  let d = fs.readFileSync(delegate, 'utf8')
+  if (!d.includes('capacitorDidRegisterForRemoteNotifications')) {
+    d = d.replace(/\n}\s*$/, `
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        NotificationCenter.default.post(name: Notification.Name.init("didReceiveRemoteNotification"), object: completionHandler, userInfo: userInfo)
+    }
+}
+`)
+    fs.writeFileSync(delegate, d)
+  }
+  console.log('✓ iOS: الإشعارات مفعّلة (Firebase + APNs)')
+} else if (fs.existsSync(iosApp)) console.log('• iOS: لا يوجد branding/firebase/GoogleService-Info.plist — الإشعارات معطّلة (والإضافة تحتاجه لتعمل)')

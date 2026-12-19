@@ -3,6 +3,7 @@ import { ArrowRight, Gift } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
 import { RealtimeSync } from './RealtimeSync'
+import { PushSync } from './PushSync'
 import { GlobalShortcuts } from '@/components/shared/ShortcutHelpModal'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { CompanyMark } from '@/components/shared/CompanyMark'
@@ -14,6 +15,7 @@ export function PosLayout() {
   return (
     <div className="flex h-[100dvh] flex-col bg-cream-100">
       <RealtimeSync />
+      <PushSync />
       <GlobalShortcuts />
       <header className="flex shrink-0 items-center gap-3 border-b-2 border-gold-500 bg-gradient-to-l from-brand-900 to-brand-800 px-3 py-2 text-cream-100">
         <Link to="/" aria-label="الرئيسية" className="flex items-center gap-1 rounded-lg p-2 text-sm text-gold-300 hover:text-gold-100"><ArrowRight className="h-5 w-5" /><span className="hidden sm:inline">الرئيسية</span></Link>

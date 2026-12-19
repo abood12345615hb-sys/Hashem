@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { PushToggle } from '@/components/shared/PushToggle'
 import { Bell } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
@@ -57,6 +58,7 @@ export function NotificationBell() {
               </div>
             ))}
           </div>
+          <div className="border-t border-cream-200"><PushToggle compact /></div>
           <Link to="/notifications" onClick={() => setOpen(false)} className="block border-t border-cream-200 p-2 text-center text-xs text-brand-700">عرض الكل</Link>
         </div>
       )}

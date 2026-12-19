@@ -55,3 +55,6 @@ initI18n().catch(() => {}).finally(mount)
 if ('serviceWorker' in navigator && import.meta.env.PROD && !isNative() && !(window as any).hashimDesktop) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
 }
+
+// الضغط على إشعار فتح التطبيق: يُلتقط مبكراً ثم يُفتح المسار بعد الدخول
+import('./lib/push').then((m) => m.initPushListeners()).catch(() => {})

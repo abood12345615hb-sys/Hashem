@@ -1,10 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import fs from 'fs'
+
+// إشعارات Android / iOS تُفعَّل فقط إن وُجد ملف إعداد Firebase للمنصة (وإلا تتعطل الإضافة عند التشغيل)
+const fb = (f: string) => fs.existsSync(path.resolve(__dirname, 'branding/firebase', f))
 
 export default defineConfig({
   base: '/',
   plugins: [react()],
+  define: {
+    __PUSH_ANDROID__: JSON.stringify(fb('google-services.json')),
+    __PUSH_IOS__: JSON.stringify(fb('GoogleService-Info.plist')),
+  },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   server: { port: 5173, host: true },
   // نسخة الإنتاج: بدون خرائط مصدر، وبدون تعليقات التراخيص وأوامر debugger لتصغير الحجم

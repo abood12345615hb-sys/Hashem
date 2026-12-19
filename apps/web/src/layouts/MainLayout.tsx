@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { RealtimeSync } from './RealtimeSync'
+import { PushSync } from './PushSync'
 import { GlobalShortcuts } from '@/components/shared/ShortcutHelpModal'
 
 export function MainLayout() {
@@ -10,6 +11,7 @@ export function MainLayout() {
   return (
     <div className="flex min-h-screen w-full max-w-full">
       <RealtimeSync />
+      <PushSync />
       <GlobalShortcuts />
       <Sidebar open={open} onClose={() => setOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">

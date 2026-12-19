@@ -7,6 +7,10 @@ const config: CapacitorConfig = {
   server: { androidScheme: 'https' },
   // نسخة الإصدار (Release): لا تصحيح للـ WebView من الكمبيوتر، ولا محتوى http مختلط، ولا سجلات في الإنتاج
   loggingBehavior: 'none',
+  plugins: {
+    // iOS والتطبيق مفتوح: التنبيه يظهر داخل الواجهة (التحديث اللحظي)، فلا نكرر الشريط العلوي
+    FirebaseMessaging: { presentationOptions: ['badge', 'sound'] },
+  },
   android: {
     webContentsDebuggingEnabled: false,
     allowMixedContent: false,

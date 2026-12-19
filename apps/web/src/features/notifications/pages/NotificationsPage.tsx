@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { fmtDateTime } from '@/lib/formatters'
+import { PushToggle } from '@/components/shared/PushToggle'
 import { ListSkeleton } from '@/components/ui/Skeleton'
 
 const PAGE = 50
@@ -79,7 +80,7 @@ export default function NotificationsPage() {
 
   return (
     <>
-      <PageHeader title="الإشعارات" actions={<Button variant="secondary" onClick={markAll} disabled={!unread}><CheckCheck className="h-4 w-4" /> تعليم الكل كمقروء</Button>} />
+      <PageHeader title="الإشعارات" actions={<div className="flex flex-wrap gap-2"><PushToggle /><Button variant="secondary" onClick={markAll} disabled={!unread}><CheckCheck className="h-4 w-4" /> تعليم الكل كمقروء</Button></div>} />
 
       <div className="mb-3 flex gap-2">
         {([['all', 'الكل'], ['important', 'تنبيه مهم'], ['unread', `غير المقروءة (${unread})`]] as const).map(([k, l]) => (
