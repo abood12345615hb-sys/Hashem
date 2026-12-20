@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { useCompany, useSetting } from '@/hooks/useLookups'
 import { usePermission } from '@/hooks/usePermission'
 import { sharePdf } from '@/lib/sharePdf'
+import { printReceipt } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
@@ -42,7 +43,10 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
 
   useEffect(() => {
     if (a4 || !data || !barcodeRef.current) return
-    try { JsBarcode(barcodeRef.current, data.invoice_no, { format: 'CODE128', height: 34, fontSize: 11, margin: 4, displayValue: false }) } catch { /* رقم فاتورة غير صالح للباركود */ }
+    try { JsBarcode(barcodeRef.current, data.invoice_no, { format: 'CODE128', height: 40, width: 1.6, margin: 0, displayValue: false, lineColor: '#3d2610', background: 'transparent' })
+      // يتمدد الباركود بعرض الإيصال (متجه) بدل عرض ثابت قد يتجاوز الورق
+      const svg = barcodeRef.current, w = svg.getAttribute('width'), h = svg.getAttribute('height')
+      if (w && h) { svg.setAttribute('viewBox', `0 0 ${parseFloat(w)} ${parseFloat(h)}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.removeAttribute('width'); svg.removeAttribute('height') } } catch { /* رقم فاتورة غير صالح للباركود */ }
   }, [a4, data?.invoice_no]) // eslint-disable-line
 
   if (!data) return null
@@ -51,7 +55,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
     <Modal open onClose={onClose} title={animate ? 'إتمام البيع' : `فاتورة ${data.invoice_no}`} size="sm"
       footer={<>
         <Button variant="secondary" disabled={!done || sharing} onClick={async () => { setSharing(true); try { await sharePdf('print-area', `invoice-${data.invoice_no}`, a4) } catch { window.alert('تعذّرت المشاركة، استخدم طباعة ← حفظ كـ PDF') } setSharing(false) }}><Share2 className="h-4 w-4" /> مشاركة PDF</Button>
-        <Button disabled={!done} onClick={() => window.print()}><Printer className="h-4 w-4" /> طباعة</Button>
+        <Button disabled={!done} onClick={() => (a4 ? window.print() : printReceipt('print-area'))}><Printer className="h-4 w-4" /> طباعة</Button>
       </>}>
 
       {animate && (
@@ -73,9 +77,10 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
       <div className={clsx('mx-auto overflow-hidden', animate && 'max-w-[330px]')}>
         <div id="print-area" style={{ width: a4 ? '190mm' : undefined }}
           className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 px-3 pb-3 shadow-md', animate && done && '!animate-none',
-            a4 ? 'a4 max-w-[560px] text-[12px]' : 'max-w-[300px] text-[12px]')}>
+            a4 ? 'a4 max-w-[560px] text-[12px]' : 'receipt80 max-w-[300px] text-[12.5px] font-medium text-[#2b1a0b]')}>
           <div className="text-center">
-            {!a4 && <img src="/branding/receipt-header.png" alt={company?.name ?? 'هاشم للطيب'} className="mx-auto mb-1 w-full max-w-[260px]" />}
+            {/* ترويسة متجهة (SVG) من نموذج الفاتورة — حادة بأي حجم طباعة أو تكبير */}
+            {!a4 && <img src="/branding/receipt/header.svg" alt={company?.name ?? 'هاشم للطيب'} className="mx-auto mb-1 block w-full" decoding="sync" />}
           </div>
           <hr className="my-2 border-dashed" />
           <div>رقم الفاتورة: <b>{data.invoice_no}</b></div>
@@ -109,41 +114,34 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           </>}
 
           {company?.return_policy_text && (
+            a4 ? (
+              <>
+                <hr className="my-2 border-dashed" />
+                <div className="text-center font-bold">ملاحظة:</div>
+                <div className="mt-1 whitespace-pre-line text-center text-[11px] leading-5">{company.return_policy_text}</div>
+              </>
+            ) : (
+              <div className="mt-4 text-center">
+                <img src="/branding/receipt/note-title.svg" alt="ملاحظة" className="mx-auto block h-7" decoding="sync" />
+                <div className="mt-1 whitespace-pre-line text-[11.5px] font-bold leading-5 text-[#5b3a1a]">{company.return_policy_text}</div>
+              </div>
+            )
+          )}
+          {a4 && company?.invoice_footer && <div className="mt-3 text-center text-sm font-bold">{company.invoice_footer}</div>}
+
+          {!a4 && (
             <>
-              <hr className="my-2 border-dashed" />
-              <div className="text-center font-bold">ملاحظة:</div>
-              <div className="mt-1 whitespace-pre-line text-center text-[11px] leading-5">{company.return_policy_text}</div>
+              <img src="/branding/receipt/thanks.svg" alt={company?.invoice_footer ?? 'شكراً لاختياركم هاشم للطيب'} className="mx-auto mt-4 block w-[86%]" decoding="sync" />
+              <img src="/branding/receipt/contacts.svg" alt="" className="mx-auto mt-3 block w-[94%]" decoding="sync" />
+              <div className="mt-3 border-t-[1.5px] border-[#5b3a1a]" />
+              <div className="mx-auto mt-2.5 w-[92%] rounded-xl border-[1.5px] border-[#5b3a1a] px-3 py-1.5">
+                <svg ref={barcodeRef} className="block h-11 w-full" shapeRendering="crispEdges" />
+              </div>
             </>
-          )}
-          {company?.invoice_footer && <div className="mt-3 text-center text-sm font-bold">{company.invoice_footer}</div>}
-
-          {!a4 && (
-            <div className="mt-2 flex items-center justify-between gap-1 border-t border-dashed pt-2 text-center text-[10px]">
-              <div className="flex-1 tabular-nums" dir="ltr">
-                {company?.mobile && <div>{company.mobile}</div>}
-                {company?.phone && <div>{company.phone}</div>}
-              </div>
-              <div className="flex flex-1 flex-col items-center gap-0.5">
-                <img src="/branding/icons-row.png" alt="" className="h-4" />
-                {company?.social_handle && <div dir="ltr">{company.social_handle}</div>}
-              </div>
-              {company?.commercial_register && (
-                <div className="flex-1">
-                  <div>سجل تجاري:</div>
-                  <div className="tabular-nums">{company.commercial_register}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {!a4 && (
-            <div className="mt-2 flex justify-center border-t border-dashed pt-2">
-              <svg ref={barcodeRef} />
-            </div>
           )}
 
           {/* حافة إيصال مسنّنة */}
-          <div className="mt-3 h-2 w-full" style={{ background: 'linear-gradient(-45deg, transparent 4px, #fff 0) 0 0/8px 8px, linear-gradient(45deg, transparent 4px, #f1e6d6 0) 0 0/8px 8px' }} />
+          <div className="no-print mt-3 h-2 w-full" style={{ background: 'linear-gradient(-45deg, transparent 4px, #fff 0) 0 0/8px 8px, linear-gradient(45deg, transparent 4px, #f1e6d6 0) 0 0/8px 8px' }} />
         </div>
       </div>
     </Modal>
