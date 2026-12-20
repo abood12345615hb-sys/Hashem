@@ -11,8 +11,8 @@ major_version = 15
 [auth]
 enabled = true
 # غيّر الرابط إلى عنوان موقعك بعد النشر (يُستخدم في رابط استعادة كلمة المرور)
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/login"]
+site_url = "https://hashem-two.vercel.app"   # يجب أن يطابق Site URL في لوحة Supabase (روابط استعادة كلمة المرور)
+additional_redirect_urls = ["https://hashem-two.vercel.app/login", "http://localhost:5173/login"]
 enable_signup = false           # لا تسجيل ذاتي: الحسابات يُنشئها المدير فقط
 minimum_password_length = 10    # Patch 36: مطابق لفحص دالة manage-user
 
@@ -22,3 +22,8 @@ enable_confirmations = false
 
 [functions.manage-user]
 verify_jwt = true               # الدالة تتحقق بنفسها من صلاحية المستدعي (إلا في الإعداد الأول)
+
+[functions.send-push]
+verify_jwt = false              # المستدعي هو محفّز قاعدة البيانات عبر pg_net لا مستخدم.
+                                # الحماية داخل الدالة: معرّف إشعار UUID عشوائي، عمره أقل من 10 دقائق،
+                                # لم يُرسل بعد، وتعليم pushed_at ذرّي يمنع الإرسال مرتين.

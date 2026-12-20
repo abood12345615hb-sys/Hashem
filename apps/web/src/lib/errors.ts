@@ -54,6 +54,7 @@ const MAP: Record<string, string> = {
   ACCOUNT_MAPPING_MISSING: 'حساب الترحيل غير معرّف في إعدادات الدليل المحاسبي',
   ACCOUNT_IS_GROUP: 'لا يمكن الترحيل إلى حساب رئيسي',
   INVALID_ADJUSTMENT_ACCOUNT: 'لا يصلح هذا الحساب طرفاً مقابلاً لتسوية المخزون — اختر حساب مصروف أو إيراد',
+  DISCOUNT_LIMIT_EXCEEDED: 'الخصم يتجاوز الحد المسموح لك — اطلب موافقة الإدارة',
   ACCOUNT_INACTIVE: 'الحساب موقوف',
   ACCOUNT_SYSTEM: 'حساب أساسي في النظام',
   ACCOUNT_HAS_ENTRIES: 'الحساب عليه قيود',
