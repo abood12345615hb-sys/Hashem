@@ -14,7 +14,7 @@ import { HeaderSkeleton, Skeleton, TableSkeleton } from '@/components/ui/Skeleto
 
 const ACTIONS: [string, string][] = [['view', 'عرض'], ['create', 'إضافة'], ['update', 'تعديل'], ['delete', 'حذف'], ['print', 'طباعة'], ['export', 'تصدير'], ['approve', 'اعتماد'], ['cancel', 'إلغاء']]
 const MODULES: Record<string, string> = {
-  dashboard: 'لوحة التحكم', products: 'المنتجات', categories: 'التصنيفات', inventory: 'المخزون', costs: 'تكلفة الشراء (عرض)', wholesale: 'سعر الجملة (عرض)', gifts: 'الهدايا', kiosk_permits: 'أذونات البوثات', online_stock: 'مخزون الأونلاين', analytics: 'تحليل الإدارة', sod: 'فصل المهام', discounts: 'تجاوز حد الخصم (اعتماد)', pricing: 'التسعيرة', requests: 'طلبات البضاعة', transfers: 'التحويلات', stock_counts: 'الجرد', damaged: 'التالف',
+  dashboard: 'لوحة التحكم', sales_chart: 'حركة المبيعات (لوحة التحكم)', products: 'المنتجات', categories: 'التصنيفات', inventory: 'المخزون', costs: 'تكلفة الشراء (عرض)', wholesale: 'سعر الجملة (عرض)', gifts: 'الهدايا', kiosk_permits: 'أذونات البوثات', online_stock: 'مخزون الأونلاين', analytics: 'تحليل الإدارة', sod: 'فصل المهام', discounts: 'تجاوز حد الخصم (اعتماد)', pricing: 'التسعيرة', requests: 'طلبات البضاعة', transfers: 'التحويلات', stock_counts: 'الجرد', damaged: 'التالف',
   suppliers: 'الموردون', purchases: 'المشتريات', pos: 'نقطة البيع', sales: 'الفواتير', customers: 'العملاء', returns: 'المرتجعات', exchanges: 'الاستبدال', shifts: 'الورديات',
   expenses: 'المصروفات', income: 'الإيرادات الأخرى', cashbox: 'الصندوق', branch_accounts: 'حسابات الفروع', taxes: 'الضرائب', profit_loss: 'الأرباح والخسائر', accounting: 'المحاسبة',
   vouchers: 'سندات القبض والصرف', cheques: 'الشيكات', fixed_assets: 'الأصول الثابتة', budgets: 'الموازنات', stock_adjustments: 'تسويات المخزون',

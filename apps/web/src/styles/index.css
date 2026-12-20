@@ -163,6 +163,8 @@ html.dark {
   body:has(#print-area) * { visibility: hidden; }
   #print-area, #print-area * { visibility: visible !important; }
   #print-area { position: absolute; inset-inline-start: 0; top: 0; width: 80mm; }
+  /* إيصال 80mm يُطبع من إطار مستقل بطول الإيصال (lib/printReceipt.ts)؛ هذه احتياط لطباعة الصفحة مباشرة */
+  #print-area.receipt80 { max-width: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* ───── تطوير التصميم: حركات وهياكل تحميل وبطاقات ───── */

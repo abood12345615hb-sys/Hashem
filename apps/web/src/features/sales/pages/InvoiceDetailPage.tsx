@@ -56,7 +56,25 @@ export default function InvoiceDetailPage() {
     },
   })
 
+  // المرتجعات المرحّلة على الفاتورة (لإظهار الصافي والدفعات بعد المرتجعات)
+  const { data: rets = [] } = useQuery({
+    queryKey: ['sales', 'returns-of', id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('sales_returns')
+        .select('id,return_no,return_date,refund_amount,credit_amount,method:payment_methods(name)')
+        .eq('invoice_id', id!).eq('status', 'posted').order('return_date')
+      if (error) throw error
+      return (data ?? []) as unknown as { id: string; return_no: string; return_date: string; refund_amount: number; credit_amount: number; method: { name: string } | null }[]
+    },
+  })
+
   if (isLoading || !inv) return <DetailSkeleton />
+
+  // قيمة المرتجع كاملة = refund_amount، منها ما خُصم من الآجل = credit_amount، والباقي رُدّ للعميل
+  const returnsValue = rets.reduce((a, r) => a + Number(r.refund_amount), 0)
+  const refundedCash = rets.reduce((a, r) => a + Number(r.refund_amount) - Number(r.credit_amount), 0)
+  const netAfter = Number(inv.total) - returnsValue
+  const paidAfter = Number(inv.paid_amount) - refundedCash
 
   const toReceipt = (): ReceiptData => ({
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, branch: inv.branch?.name, cashier: inv.seller?.full_name, customer: inv.customer?.name,
@@ -64,6 +82,7 @@ export default function InvoiceDetailPage() {
     subtotal: Number(inv.subtotal), discount: Number(inv.discount), tax_amount: Number(inv.tax_amount), total: Number(inv.total),
     paid_amount: Number(inv.paid_amount), change_amount: Number(inv.change_amount), remaining: Number(inv.remaining),
     payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
+    ...(returnsValue > 0 ? { returns_total: returnsValue, refunded: refundedCash, net_after_returns: netAfter } : {}),
   })
 
   const submitReturn = async () => {
@@ -112,13 +131,43 @@ export default function InvoiceDetailPage() {
           <h3 className="mb-2 text-sm font-bold">الدفعات</h3>
           {inv.pays.map((p: any, i: number) => <div key={i} className="flex justify-between py-1 text-sm"><span>{p.method?.name}</span><b>{fmtMoney(p.amount)}</b></div>)}
           {!inv.pays.length && <div className="text-sm text-stone-400">لا دفعات (بيع آجل)</div>}
+          {rets.map((r) => (
+            <div key={r.id}>
+              {Number(r.refund_amount) - Number(r.credit_amount) > 0 && (
+                <div className="flex justify-between py-1 text-sm text-red-700">
+                  <span>مرتجع {r.return_no} — مُسترد{r.method?.name ? ` (${r.method.name})` : ''}<span className="ms-1 text-xs text-stone-400">{fmtDateTime(r.return_date)}</span></span>
+                  <b dir="ltr">- {fmtMoney(Number(r.refund_amount) - Number(r.credit_amount))}</b>
+                </div>
+              )}
+              {Number(r.credit_amount) > 0 && (
+                <div className="flex justify-between py-1 text-sm text-amber-700">
+                  <span>مرتجع {r.return_no} — خُصم من المتبقي (الآجل)</span>
+                  <b dir="ltr">- {fmtMoney(r.credit_amount)}</b>
+                </div>
+              )}
+            </div>
+          ))}
+          {refundedCash > 0 && <div className="mt-1 flex justify-between border-t pt-1 text-sm font-bold"><span>صافي المدفوع بعد المرتجعات</span><span>{fmtMoney(paidAfter)}</span></div>}
         </div>
         <div className="card space-y-1 p-4 text-sm">
           <div className="flex justify-between"><span>المجموع</span><span>{fmtMoney(inv.subtotal)}</span></div>
           <div className="flex justify-between"><span>الخصم</span><span>{fmtMoney(inv.discount)}</span></div>
           <div className="flex justify-between"><span>الضريبة</span><span>{fmtMoney(inv.tax_amount)}</span></div>
-          <div className="flex justify-between border-t pt-1 text-base font-bold"><span>الصافي</span><span>{fmtMoney(inv.total)}</span></div>
-          <div className="flex justify-between"><span>المدفوع</span><span>{fmtMoney(inv.paid_amount)}</span></div>
+          {returnsValue > 0 ? (
+            <>
+              <div className="flex justify-between border-t pt-1"><span>صافي الفاتورة قبل المرتجعات</span><span>{fmtMoney(inv.total)}</span></div>
+              <div className="flex justify-between text-red-700"><span>المرتجعات ({rets.length})</span><span dir="ltr">- {fmtMoney(returnsValue)}</span></div>
+              <div className="flex justify-between border-t pt-1 text-base font-bold"><span>الصافي بعد المرتجعات</span><span>{fmtMoney(netAfter)}</span></div>
+              <div className="flex justify-between"><span>المدفوع</span><span>{fmtMoney(inv.paid_amount)}</span></div>
+              {refundedCash > 0 && <div className="flex justify-between text-red-700"><span>المُسترد للعميل</span><span dir="ltr">- {fmtMoney(refundedCash)}</span></div>}
+              {refundedCash > 0 && <div className="flex justify-between font-semibold"><span>صافي المدفوع</span><span>{fmtMoney(paidAfter)}</span></div>}
+            </>
+          ) : (
+            <>
+              <div className="flex justify-between border-t pt-1 text-base font-bold"><span>الصافي</span><span>{fmtMoney(inv.total)}</span></div>
+              <div className="flex justify-between"><span>المدفوع</span><span>{fmtMoney(inv.paid_amount)}</span></div>
+            </>
+          )}
           {Number(inv.remaining) > 0 && <div className="flex justify-between text-red-600"><span>المتبقي</span><b>{fmtMoney(inv.remaining)}</b></div>}
         </div>
       </div>
