@@ -17,6 +17,8 @@ export interface ReceiptData {
   paid_amount: number; change_amount: number; remaining: number
   payments?: { method: string; amount: number }[]
   note?: string | null
+  /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
+  returns_total?: number; refunded?: number; net_after_returns?: number
 }
 
 /**
@@ -108,7 +110,12 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           {data.discount > 0 && <Row l="الخصم" v={`- ${fmtMoney(data.discount)}`} />}
           {data.tax_amount > 0 && <Row l="ضريبة القيمة المضافة" v={fmtMoney(data.tax_amount)} />}
           <div className="flex justify-between border-t border-dashed pt-1 text-sm font-bold"><span>الصافي</span><span>{fmtMoney(data.total)}</span></div>
+          {!!data.returns_total && <>
+            <Row l="المرتجعات" v={`- ${fmtMoney(data.returns_total)}`} />
+            <div className="flex justify-between text-sm font-bold"><span>الصافي بعد المرتجعات</span><span>{fmtMoney(data.net_after_returns ?? 0)}</span></div>
+          </>}
           {data.payments?.map((p, k) => <Row key={k} l={p.method} v={fmtMoney(p.amount)} />)}
+          {!!data.refunded && <Row l="المُسترد للعميل" v={`- ${fmtMoney(data.refunded)}`} />}
           {data.change_amount > 0 && <Row l="الباقي للعميل" v={fmtMoney(data.change_amount)} />}
           {data.remaining > 0 && <Row l="المتبقي (آجل)" v={fmtMoney(data.remaining)} />}
           </>}
