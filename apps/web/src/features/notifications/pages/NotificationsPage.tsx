@@ -23,6 +23,7 @@ const refLink = (table?: string | null, id?: string | null): string | null => {
   if (table === 'gift_issues') return '/gifts'
   if (table === 'leave_requests') return '/hr/leaves'
   if (table === 'complaints') return '/hr/complaints'
+  if (table === 'account_deletion_requests') return '/users'
   return null
 }
 
@@ -39,6 +40,7 @@ const TYPE_LABEL: Record<string, string> = {
   new_leave: 'طلب إجازة',
   new_complaint: 'شكوى',
   admin_message: 'رسالة الإدارة',
+  account_deletion: 'طلب حذف حساب',
 }
 
 export default function NotificationsPage() {

@@ -8,6 +8,7 @@ import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
 import { fmtDateTime } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { DeletionRequests } from '../components/DeletionRequests'
 import { DataTable, type Column } from '@/components/data/DataTable'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
@@ -28,6 +29,7 @@ async function callManage(body: Record<string, unknown>) {
 }
 
 export default function UsersPage() {
+  const isSuperAdmin = useAuth((st) => st.profile?.role.code === 'super_admin')
   const qc = useQueryClient()
   const { can } = usePermission()
   const me = useAuth((s) => s.session?.user.id)
@@ -103,6 +105,7 @@ export default function UsersPage() {
     <>
       <PageHeader title="المستخدمون" subtitle="حسابات الدخول وأدوارها وفروعها"
         actions={can('users', 'create') && <Button onClick={() => { setF(empty); setModal('create') }}><Plus className="h-4 w-4" /> مستخدم جديد</Button>} />
+      {isSuperAdmin && <DeletionRequests />}
       <DataTable columns={cols} rows={data} loading={isLoading} />
 
       <Modal open={!!modal} onClose={() => setModal(null)} title={modal === 'create' ? 'مستخدم جديد' : 'تعديل مستخدم'}

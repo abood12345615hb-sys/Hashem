@@ -224,3 +224,66 @@ if (fs.existsSync(iosApp) && fs.existsSync(gsPlist)) {
   }
   console.log('✓ iOS: الإشعارات مفعّلة (Firebase + APNs)')
 } else if (fs.existsSync(iosApp)) console.log('• iOS: لا يوجد branding/firebase/GoogleService-Info.plist — الإشعارات معطّلة (والإضافة تحتاجه لتعمل)')
+
+// ───── متطلبات App Store لتطبيق iOS ─────
+//  • ITSAppUsesNonExemptEncryption = NO: التطبيق يستخدم HTTPS فقط (معفى من وثائق التصدير)
+//  • PrivacyInfo.xcprivacy: إعلان البيانات المجمّعة (بلا تتبع) وأسباب واجهات النظام الحساسة
+if (fs.existsSync(iosApp) && fs.existsSync(plist)) {
+  let p = fs.readFileSync(plist, 'utf8')
+  if (!p.includes('<key>ITSAppUsesNonExemptEncryption</key>'))
+    p = p.replace(/<\/dict>\s*<\/plist>\s*$/, '\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n</dict>\n</plist>\n')
+  fs.writeFileSync(plist, p)
+
+  const dataType = (type) => `\t\t<dict>
+\t\t\t<key>NSPrivacyCollectedDataType</key>
+\t\t\t<string>${type}</string>
+\t\t\t<key>NSPrivacyCollectedDataTypeLinked</key>
+\t\t\t<true/>
+\t\t\t<key>NSPrivacyCollectedDataTypeTracking</key>
+\t\t\t<false/>
+\t\t\t<key>NSPrivacyCollectedDataTypePurposes</key>
+\t\t\t<array>
+\t\t\t\t<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+\t\t\t</array>
+\t\t</dict>`
+  const types = ['NSPrivacyCollectedDataTypeName', 'NSPrivacyCollectedDataTypePhoneNumber', 'NSPrivacyCollectedDataTypeEmailAddress',
+    'NSPrivacyCollectedDataTypeUserID', 'NSPrivacyCollectedDataTypeDeviceID', 'NSPrivacyCollectedDataTypeProductInteraction',
+    'NSPrivacyCollectedDataTypeOtherUserContent']
+  fs.writeFileSync(path.join(iosApp, 'PrivacyInfo.xcprivacy'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>NSPrivacyTracking</key>
+\t<false/>
+\t<key>NSPrivacyTrackingDomains</key>
+\t<array/>
+\t<key>NSPrivacyCollectedDataTypes</key>
+\t<array>
+${types.map(dataType).join('\n')}
+\t</array>
+\t<key>NSPrivacyAccessedAPITypes</key>
+\t<array>
+\t\t<dict>
+\t\t\t<key>NSPrivacyAccessedAPIType</key>
+\t\t\t<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+\t\t\t<key>NSPrivacyAccessedAPITypeReasons</key>
+\t\t\t<array>
+\t\t\t\t<string>CA92.1</string>
+\t\t\t</array>
+\t\t</dict>
+\t</array>
+</dict>
+</plist>
+`)
+  const pbx = path.join(web, 'ios/App/App.xcodeproj/project.pbxproj')
+  let x = fs.readFileSync(pbx, 'utf8')
+  if (!x.includes('PrivacyInfo.xcprivacy')) {
+    const FREF = 'B1C2D3E4F5A6B7C8D9E0F1A2', BFILE = 'B1C2D3E4F5A6B7C8D9E0F1A3'
+    x = x.replace('/* End PBXBuildFile section */', `\t\t${BFILE} /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = ${FREF} /* PrivacyInfo.xcprivacy */; };\n/* End PBXBuildFile section */`)
+      .replace('/* End PBXFileReference section */', `\t\t${FREF} /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };\n/* End PBXFileReference section */`)
+      .replace(/(\n(\t+)[0-9A-F]{24} \/\* Info\.plist \*\/,\n)/, `$1$2${FREF} /* PrivacyInfo.xcprivacy */,\n`)
+      .replace(/(isa = PBXResourcesBuildPhase;[\s\S]*?files = \(\n)/, `$1\t\t\t\t${BFILE} /* PrivacyInfo.xcprivacy in Resources */,\n`)
+    fs.writeFileSync(pbx, x)
+  }
+  console.log('✓ iOS: ملف الخصوصية PrivacyInfo.xcprivacy وإعفاء التشفير')
+}

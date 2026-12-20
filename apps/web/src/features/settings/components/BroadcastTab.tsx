@@ -115,7 +115,7 @@ export function BroadcastTab() {
       <div className="card space-y-4 p-5">
         <div>
           <h2 className="text-lg font-bold text-brand-800">إرسال إشعار</h2>
-          <p className="text-sm text-brand-500">يصل للمستلمين في جرس الإشعارات، وعلى هواتفهم ومتصفحاتهم حتى والتطبيق مغلق (لمن فعّل الإشعارات).</p>
+          <p className="text-sm text-brand-500">يصل للمستلمين في جرس الإشعارات، وعلى هواتفهم ومتصفحاتهم حتى والتطبيق مغلق (لمن فعّل الإشعارات). للتنبيهات المتعلقة بالعمل فقط، لا للإعلانات أو العروض.</p>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">

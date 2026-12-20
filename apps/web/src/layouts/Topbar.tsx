@@ -5,7 +5,11 @@ import { NotificationBell } from './NotificationBell'
 import { LangToggle } from '@/components/shared/LangToggle'
 import { InstallButton } from '@/components/shared/InstallApp'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
-import { CompanyMark } from '@/components/shared/CompanyMark'
+import { AccountMenu } from '@/components/shared/AccountMenu'
+import { isNative } from '@/lib/platform'
+
+// داخل تطبيقات الجوال وويندوز المثبّتة لا تظهر روابط تنزيل النسخ الأخرى (متطلب App Store 2.3.10)
+const inAppShell = isNative() || (typeof window !== 'undefined' && !!(window as any).hashimDesktop)
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const profile = useAuth((s) => s.profile)
@@ -22,15 +26,9 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       <div className="flex items-center gap-1.5 sm:gap-3">
         <ThemeToggle />
         <LangToggle />
-        <InstallButton />
+        {!inAppShell && <InstallButton />}
         <NotificationBell />
-        <div className="flex items-center gap-2.5 rounded-full border border-cream-300 bg-surface py-1 pe-3 ps-1 shadow-sm">
-          <CompanyMark className="h-8 w-8 rounded-full text-sm" fallback={initial} />
-          <div className="hidden leading-tight sm:block">
-            <div className="text-[13px] font-semibold text-brand-900">{profile?.full_name}</div>
-            <div className="text-[10.5px] text-gold-700">{profile?.role.name}</div>
-          </div>
-        </div>
+        <AccountMenu name={profile?.full_name} role={profile?.role.name} initial={initial} />
         <button title="تسجيل الخروج" className="rounded-xl p-2 text-brand-500 hover:bg-red-50 hover:text-red-700"
           onClick={async () => { await signOut(); nav('/login') }}>
           <LogOut className="h-5 w-5" />

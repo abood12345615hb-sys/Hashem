@@ -31,6 +31,7 @@ function routeFor(table?: string | null, id?: string | null): string {
       case 'gift_issues': return '/gifts'
       case 'leave_requests': return '/hr/leaves'
       case 'complaints': return '/hr/complaints'
+      case 'account_deletion_requests': return '/users'
     }
   }
   return '/notifications'

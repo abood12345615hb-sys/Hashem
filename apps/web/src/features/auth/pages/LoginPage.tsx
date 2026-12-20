@@ -115,6 +115,7 @@ export default function LoginPage() {
         {selected ? `دخول كـ ${selected.name}` : 'تسجيل الدخول'}
       </Button>
       <div className="text-center"><Link to="/forgot-password" className="text-sm font-medium text-gold-700 hover:underline">نسيت كلمة المرور؟</Link></div>
+      <div className="text-center"><Link to="/privacy" className="text-xs text-brand-400 hover:underline">سياسة الخصوصية</Link></div>
     </form>
     </>
   )

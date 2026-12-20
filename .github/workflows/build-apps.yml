@@ -7,6 +7,8 @@
 #             توقيع ثابت: بدونه يُوقَّع كل بناء بمفتاح مختلف، فلا يُحدَّث التطبيق فوق القديم ويشكّ فيه Play Protect
 #   ويندوز:   ES_USERNAME , ES_PASSWORD , ES_CREDENTIAL_ID , ES_TOTP_SECRET   (اختيارية — شهادة توقيع SSL.com eSigner)
 #             بدونها يخرج المثبّت غير موقّع، وقد يحذّر منه Windows Defender و SmartScreen
+#   iOS:      APPLE_TEAM_ID , ASC_KEY_ID , ASC_ISSUER_ID , ASC_KEY_P8   (مفتاح App Store Connect API — دور App Manager)
+#             بدونها يُبنى تطبيق iOS للمحاكي فقط للتأكد من سلامته؛ ومعها يُوقَّع ويُرفع إلى TestFlight تلقائياً
 #   اختيارية: ANTHROPIC_API_KEY   (ترجمة النصوص العربية الجديدة تلقائياً قبل البناء)
 #
 # التنزيل: كل ملف (exe / apk) يُرفع كما هو بدون ضغطه داخل zip — لا أخطاء «Checksum error / The archive is corrupt».
@@ -15,10 +17,10 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'ما الذي يُبنى؟'
+        description: 'ما الذي يُبنى؟ (both = ويندوز + أندرويد، all = الكل مع iOS)'
         type: choice
         default: both
-        options: [both, android, windows]
+        options: [both, android, windows, ios, all]
       publish:
         description: 'نشر إصدار (روابط التنزيل في الموقع والتطبيق تنزّل آخر إصدار منشور)'
         type: boolean
@@ -36,7 +38,7 @@ concurrency:
 
 jobs:
   windows-exe:
-    if: github.event_name != 'workflow_dispatch' || inputs.target != 'android'
+    if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["both","windows","all"]'), inputs.target)
     runs-on: windows-latest
     timeout-minutes: 40
     outputs:
@@ -108,7 +110,7 @@ jobs:
         with: { path: 'apps/desktop/release/${{ steps.out.outputs.exe }}.sha256.txt', archive: false, if-no-files-found: error, retention-days: 30 }
 
   android-apk:
-    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows'
+    if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["both","android","all"]'), inputs.target)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -207,6 +209,82 @@ jobs:
         with: { path: 'apps/web/android/app/build/outputs/apk/release/${{ steps.out.outputs.armv7 }}', archive: false, if-no-files-found: error, retention-days: 30 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { path: 'apps/web/android/app/build/outputs/apk/release/${{ steps.out.outputs.sums }}', archive: false, if-no-files-found: error, retention-days: 30 }
+
+  # iOS: يتطلب macOS + Xcode 26 (شرط App Store منذ 28 أبريل 2026). لا يدخل في «الإصدار» على GitHub —
+  # التطبيق يُوزَّع عبر TestFlight / App Store Connect فقط.
+  ios-app:
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["ios","all"]'), inputs.target)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - name: Xcode 26+
+        run: |
+          x=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$x" ] || { echo "::error::لا يوجد Xcode 26 أو أحدث على هذا الخادم"; ls /Applications | grep Xcode; exit 1; }
+          sudo xcode-select -s "$x/Contents/Developer"; xcodebuild -version
+      - name: Supabase env
+        shell: bash
+        env:
+          SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SB_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+            printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$SB_URL" "$SB_KEY" > apps/web/.env.production.local
+          else
+            grep -q '^VITE_SUPABASE_URL=https://' apps/web/.env.production || { echo "::error::لا توجد قيم Supabase"; exit 1; }
+          fi
+      - run: npm --prefix apps/web ci --no-audit --no-fund
+      - run: npm --prefix apps/web run build
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: node scripts/slim-dist.mjs apps/web/dist
+      - name: Capacitor iOS
+        working-directory: apps/web
+        run: |
+          [ -d ios ] || npx cap add ios
+          node ../../scripts/patch-native.mjs
+          npx cap sync ios
+      - name: Build for simulator (no Apple account needed)
+        if: env.ASC_KEY_ID == ''
+        working-directory: apps/web/ios/App
+        run: |
+          echo "::notice::لا توجد مفاتيح App Store Connect — بناء للمحاكي فقط للتحقق من سلامة المشروع"
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Archive & upload to TestFlight
+        if: env.ASC_KEY_ID != ''
+        working-directory: apps/web/ios/App
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"; printf '%s' "$ASC_KEY_P8" > "$key"; chmod 600 "$key"
+          ver=$(node -p "require('../../package.json').version")
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$ver" CURRENT_PROJECT_VERSION="${{ github.run_number }}" "${auth[@]}" archive | tail -20
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" | tail -20
+          rm -f "$key"
+          echo "::notice::رُفعت النسخة $ver (${{ github.run_number }}) إلى App Store Connect — تظهر في TestFlight بعد المعالجة"
 
   # نشر «إصدار» في GitHub Releases بعد نجاح النسختين — عند دفع وسم v* أو التشغيل اليدوي مع publish.
   # الملفات تُرفع باسمين: باسم الإصدار (للأرشيف) وباسم ثابت (HashimERP-Setup.exe ...) حتى تبقى روابط

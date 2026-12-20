@@ -109,6 +109,7 @@ const AnalyticsPage = L(() => import('@/features/analytics/pages/AnalyticsPage')
 const ApprovalsPage = L(() => import('@/features/sod/pages/ApprovalsPage'))
 const SodPage = L(() => import('@/features/sod/pages/SodPage'))
 const SettingsPage = L(() => import('@/features/settings/pages/SettingsPage'))
+const PrivacyPage = L(() => import('@/features/legal/pages/PrivacyPage'))
 const NotificationsPage = L(() => import('@/features/notifications/pages/NotificationsPage'))
 const AllActionsPage = L(() => import('@/features/actions/pages/AllActionsPage'))
 // صفحات CRUD المبنية على الإعداد
@@ -134,6 +135,9 @@ const guardedRoles = (path: string, module: string, roles: string[], el: JSX.Ele
 })
 
 const router = createBrowserRouter([
+  // صفحة عامة: سياسة الخصوصية (مطلوبة لمتجر Apple)
+  { path: '/privacy', element: w(<PrivacyPage />) },
+
   { element: <AuthLayout />, children: [
     { path: '/login', element: w(<LoginPage />) },
     { path: '/forgot-password', element: w(<ForgotPasswordPage />) },

@@ -47,6 +47,7 @@ function greeting() {
 
 export default function DashboardPage() {
   const { can, seesAllBranches } = usePermission()
+  const showSalesChart = can('sales_chart', 'view')
   const profile = useAuth((s) => s.profile)
   const { data: branches } = useBranches()
   const [period, setPeriod] = useState<Period>('month')
@@ -195,7 +196,8 @@ export default function DashboardPage() {
 
       {/* ───────── الرسوم ───────── */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Panel className="xl:col-span-2" title="حركة المبيعات" subtitle="مقارنة الفترة الحالية بالسابقة" delay={120}
+        {/* حركة المبيعات: مدير النظام والإدارة الرئيسية ومدير الفرع افتراضياً، ولمن تُمنح له صلاحية sales_chart */}
+        {showSalesChart && <Panel className="xl:col-span-2" title="حركة المبيعات" subtitle="مقارنة الفترة الحالية بالسابقة" delay={120}
           actions={<div className="hidden items-center gap-3 text-xs sm:flex"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-gold-500" />الحالية</span><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand-300" />السابقة</span></div>}>
           {daily.isLoading ? <Skeleton className="h-72 w-full" /> : (
             <div className="h-60 sm:h-72" dir="ltr">
@@ -215,9 +217,9 @@ export default function DashboardPage() {
               </ResponsiveContainer>
             </div>
           )}
-        </Panel>
+        </Panel>}
 
-        <Panel title="ترتيب الفروع" subtitle="حسب مبيعات الفترة" delay={160}>
+        <Panel className={showSalesChart ? undefined : 'xl:col-span-3'} title="ترتيب الفروع" subtitle="حسب مبيعات الفترة" delay={160}>
           {daily.isLoading ? <Skeleton className="h-60 w-full" /> : !ranking.length ? <Empty text="لا مبيعات في هذه الفترة" /> : (
             <ol className="space-y-4">
               {ranking.map((b, i) => (

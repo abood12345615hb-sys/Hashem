@@ -16,6 +16,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Field'
 import { Tabs } from '@/components/ui/Tabs'
+import { useAuth } from '@/store/auth.store'
+import { DeviceExempt } from '../components/DeviceExempt'
 
 const DEV: Record<string, [string, any]> = { trusted: ['معتمد', 'green'], pending: ['بانتظار الموافقة', 'amber'], blocked: ['محظور', 'red'] }
 const EVT: Record<string, [string, any]> = {
@@ -33,6 +35,7 @@ export default function SecurityPage() {
   const [user, setUser] = useState('')
   const { data: policy } = useSetting<{ value: string }>('security.new_device_policy', { value: 'alert' })
 
+  const isSuper = useAuth((s) => s.profile?.role.code === 'super_admin')
   const { data: users } = useQuery({
     queryKey: ['user-names-list'], staleTime: 10 * 60_000,
     queryFn: async () => ((await supabase.rpc('fn_user_names')).data ?? []) as { id: string; full_name: string; role_name: string }[],
@@ -124,6 +127,7 @@ export default function SecurityPage() {
           <p className="text-xs text-brand-300">الجهاز المحظور يفقد كل الصلاحيات من الخادم مباشرة في أي وضع. عنوان IP يُسجَّل لكل عملية في «سجل العمليات».</p>
         </div>
       )}
+      {tab === 'policy' && isSuper && <div className="mt-4"><DeviceExempt users={users ?? []} /></div>}
     </>
   )
 }
