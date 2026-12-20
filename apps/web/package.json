@@ -17,7 +17,7 @@
     "check:csp": "node scripts/check-csp.mjs"
   },
   "dependencies": {
-    "@capacitor-firebase/messaging": "^6.3.1",
+    "@capacitor-firebase/messaging": "6.1.0",
     "@capacitor-mlkit/barcode-scanning": "^6.0.0",
     "@capacitor/android": "^6.1.0",
     "@capacitor/core": "^6.1.0",
@@ -31,7 +31,7 @@
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "clsx": "^2.1.1",
-    "firebase": "^11.10.0",
+    "firebase": "^10.14.1",
     "html2canvas": "^1.4.1",
     "jsbarcode": "^3.11.6",
     "jspdf": "^4.2.1",
