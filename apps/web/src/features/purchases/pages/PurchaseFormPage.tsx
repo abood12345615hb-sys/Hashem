@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
 import { handlePendingApproval } from '@/lib/approvals'
 
-interface Line { product: PickedProduct; qty: number; unit_cost: number; discount: number; tax_rate: number; batch_no: string; expiry_date: string }
+interface Line { product: PickedProduct; qty: number; unit_cost: number; discount: number; batch_no: string; expiry_date: string }
 
 export default function PurchaseFormPage() {
   const nav = useNavigate()
@@ -27,6 +27,9 @@ export default function PurchaseFormPage() {
   const [lines, setLines] = useState<Line[]>([])
   const [discount, setDiscount] = useState(0)
   const [extra, setExtra] = useState(0)
+  // الضريبة على إجمالي الفاتورة: نسبة تُحسب تلقائياً، أو مبلغ مكتوب كما في فاتورة المورد (taxAmt)
+  const [taxRate, setTaxRate] = useState('')
+  const [taxAmt, setTaxAmt] = useState<string | null>(null)
   const [paid, setPaid] = useState(0)
   const [method, setMethod] = useState('')
   const [note, setNote] = useState('')
@@ -58,10 +61,18 @@ export default function PurchaseFormPage() {
       if (error || !data) return toast.error('أمر الشراء غير موجود')
       if (!['approved', 'partially_received'].includes(data.status)) return toast.error('أمر الشراء غير معتمد أو مستلم بالكامل')
       setPo({ id: data.id, no: data.po_no }); setSupplier(data.supplier_id)
-      setLines((data.items ?? []).filter((i: any) => Number(i.qty) > Number(i.received_qty)).map((i: any) => {
+      const open = (data.items ?? []).filter((i: any) => Number(i.qty) > Number(i.received_qty))
+      // ضريبة أمر الشراء مسجّلة لكل بند: تُحوَّل إلى نسبة واحدة مكافئة على الفاتورة
+      let net = 0, tax = 0
+      open.forEach((i: any) => {
+        const n = (Number(i.qty) * Number(i.unit_cost) - Number(i.discount)) * (Number(i.qty) - Number(i.received_qty)) / Number(i.qty)
+        net += n; tax += n * Number(i.tax_rate) / 100
+      })
+      setTaxRate(tax > 0 && net > 0 ? String(Math.round(tax / net * 1e6) / 1e4) : '')
+      setLines(open.map((i: any) => {
         const rem = Number(i.qty) - Number(i.received_qty)
         return { product: i.product, qty: rem, unit_cost: Number(i.unit_cost), discount: Number(i.qty) > 0 ? round2(Number(i.discount) * rem / Number(i.qty)) : 0,
-          tax_rate: Number(i.tax_rate), batch_no: '', expiry_date: '' }
+          batch_no: '', expiry_date: '' }
       }))
     })()
   }, [poId])
@@ -79,36 +90,36 @@ export default function PurchaseFormPage() {
 
   const add = (p: PickedProduct) => {
     if (lines.some((l) => l.product.id === p.id)) return toast.info('المنتج مضاف مسبقاً')
-    setLines([...lines, { product: p, qty: 1, unit_cost: cur ? 0 : Number(p.cost_price), discount: 0, tax_rate: 0, batch_no: '', expiry_date: '' }])
+    setLines([...lines, { product: p, qty: 1, unit_cost: cur ? 0 : Number(p.cost_price), discount: 0, batch_no: '', expiry_date: '' }])
   }
   const upd = (i: number, patch: Partial<Line>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
 
   // نفس معادلات fn_post_purchase
   const totals = useMemo(() => {
-    let subtotal = 0, ldisc = 0, tax = 0
-    lines.forEach((l) => {
-      const net = l.qty * l.unit_cost - l.discount
-      subtotal += l.qty * l.unit_cost; ldisc += l.discount; tax += round2((net * l.tax_rate) / 100)
-    })
+    let subtotal = 0, ldisc = 0
+    lines.forEach((l) => { subtotal += l.qty * l.unit_cost; ldisc += l.discount })
     const disc = ldisc + discount
-    const total = round2(subtotal - disc + tax + extra)
-    return { subtotal: round2(subtotal), disc: round2(disc), tax: round2(tax), total }
-  }, [lines, discount, extra])
+    const base = round2(subtotal - disc + extra)
+    const tax = taxAmt !== null ? round2(Number(taxAmt) || 0) : round2(base * (Number(taxRate) || 0) / 100)
+    return { subtotal: round2(subtotal), disc: round2(disc), base, tax, total: round2(base + tax) }
+  }, [lines, discount, extra, taxRate, taxAmt])
 
   const submit = async () => {
     if (!supplier) return toast.error('اختر المورد')
     if (!main) return toast.error('المخزن الرئيسي غير موجود')
     if (!lines.length) return toast.error('أضف منتجاً واحداً على الأقل')
+    if (Number(taxRate) < 0 || Number(taxRate) > 100 || totals.tax < 0 || totals.tax > Math.max(totals.base, 0)) return toast.error('قيمة الضريبة غير صحيحة')
     if (paid > totals.total) return toast.error('المدفوع أكبر من قيمة الفاتورة')
     if (cur && !(effRate > 0)) return toast.error(`لا يوجد سعر صرف لـ ${ci?.name ?? cur}`)
     const missing = lines.find((l) => tracked?.has(l.product.id) && !l.expiry_date)
     if (missing) return toast.error(`أدخل تاريخ انتهاء «${missing.product.name}»`)
     setSaving(true)
     const { data, error } = await supabase.rpc('fn_post_purchase', { p: {
-      supplier_id: supplier, branch_id: main.id, invoice_date: date, discount, extra_costs: extra, note: note || null,
+      supplier_id: supplier, branch_id: main.id, invoice_date: date, discount, extra_costs: extra,
+      tax_rate: taxAmt !== null ? null : Number(taxRate) || 0, tax_amount: totals.tax, note: note || null,
       paid_amount: paid, payment_method_id: method || null, due_date: dueDate || null, purchase_order_id: po?.id ?? null,
       currency_code: cur, exchange_rate: cur ? effRate : null,
-      items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, unit_cost: l.unit_cost, discount: l.discount, tax_rate: l.tax_rate,
+      items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, unit_cost: l.unit_cost, discount: l.discount,
         batch_no: l.batch_no || null, expiry_date: l.expiry_date || null })),
     } })
     setSaving(false)
@@ -137,16 +148,15 @@ export default function PurchaseFormPage() {
           <table className="w-full text-sm">
             <thead className="bg-cream-200 text-xs text-brand-700"><tr>
               <th className="px-3 py-2 text-start">المنتج</th><th className="px-2 text-start">الكمية</th><th className="px-2 text-start">سعر الشراء</th>
-              <th className="px-2 text-start">الخصم</th><th className="px-2 text-start">ضريبة %</th><th className="px-2 text-start">رقم الدفعة</th><th className="px-2 text-start">الانتهاء</th><th className="px-2 text-start">الإجمالي</th><th /></tr></thead>
+              <th className="px-2 text-start">الخصم</th><th className="px-2 text-start">رقم الدفعة</th><th className="px-2 text-start">الانتهاء</th><th className="px-2 text-start">الإجمالي</th><th /></tr></thead>
             <tbody className="divide-y divide-cream-200">
-              {!lines.length && <tr><td colSpan={9} className="p-8 text-center text-stone-400">لم تُضف منتجات بعد</td></tr>}
+              {!lines.length && <tr><td colSpan={8} className="p-8 text-center text-stone-400">لم تُضف منتجات بعد</td></tr>}
               {lines.map((l, i) => (
                 <tr key={l.product.id}>
                   <td className="px-3 py-2 font-semibold">{l.product.name}<LotHint lots={(lots ?? []).filter((x: any) => x.product_id === l.product.id)} price={(l.qty > 0 ? l.unit_cost - l.discount / l.qty : l.unit_cost) * effRate} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-28" value={l.unit_cost} onChange={(e) => upd(i, { unit_cost: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
-                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-20" value={l.tax_rate} onChange={(e) => upd(i, { tax_rate: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input className="!w-24" value={l.batch_no} onChange={(e) => upd(i, { batch_no: e.target.value })} /></td>
                   <td className="px-2"><Input type="date" className={`!w-36 ${tracked?.has(l.product.id) && !l.expiry_date ? 'border-red-400' : ''}`} value={l.expiry_date} onChange={(e) => upd(i, { expiry_date: e.target.value })} /></td>
                   <td className="px-2 font-semibold">{money(l.qty * l.unit_cost - l.discount)}</td>
@@ -167,7 +177,13 @@ export default function PurchaseFormPage() {
             <div className="flex justify-between"><span>المجموع</span><span>{money(totals.subtotal)}</span></div>
             <div className="flex items-center justify-between"><span>خصم على الفاتورة</span><Input type="number" min={0} className="!w-32 text-end" value={discount} onChange={(e) => setDiscount(Number(e.target.value))} /></div>
             <div className="flex items-center justify-between"><span>تكاليف إضافية (شحن/جمارك)</span><Input type="number" min={0} className="!w-32 text-end" value={extra} onChange={(e) => setExtra(Number(e.target.value))} /></div>
-            <div className="flex justify-between"><span>الضريبة</span><span>{money(totals.tax)}</span></div>
+            <div className="flex justify-between border-t border-cream-300 pt-2"><span>الإجمالي قبل الضريبة</span><span>{money(totals.base)}</span></div>
+            <div className="flex items-center justify-between gap-2"><span>الضريبة من إجمالي الفاتورة</span>
+              <span className="flex items-center gap-1">
+                <Input type="number" min={0} max={100} step="any" className="!w-20 text-end" placeholder="0" aria-label="نسبة الضريبة %" value={taxRate} onChange={(e) => { setTaxRate(e.target.value); setTaxAmt(null) }} />
+                <span>%</span>
+                <Input type="number" min={0} step="any" className="!w-28 text-end" aria-label="مبلغ الضريبة" value={taxAmt ?? totals.tax} onChange={(e) => { setTaxAmt(e.target.value); setTaxRate('') }} />
+              </span></div>
             <div className="flex justify-between border-t border-cream-300 pt-2 text-lg font-bold text-brand-700"><span>الإجمالي</span><span>{money(totals.total)}</span></div>
             {cur && effRate > 0 && <div className="flex justify-between text-brand-500"><span>بالعملة الأساسية</span><span>{fmtMoney(round2(totals.total * effRate))}</span></div>}
             <div className="flex justify-between text-red-600"><span>المتبقي</span><b>{money(Math.max(totals.total - paid, 0))}</b></div>

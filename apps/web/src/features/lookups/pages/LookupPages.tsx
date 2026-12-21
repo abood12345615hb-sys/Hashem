@@ -64,11 +64,10 @@ export function EmployeesPage() {
 
 export function BranchesPage() {
   return <CrudPage title="الفروع" table="branches" module="branches" select="*, parent:branches!parent_branch_id(name)" orderBy="name" ascending searchKeys={['name', 'code']} rowLink={(r) => `/branches/${r.id}`}
-    columns={[{ key: 'code', label: 'الرمز' }, { key: 'name', label: 'الفرع' }, { key: 'type', label: 'النوع', render: (r) => (r.type === 'main_warehouse' ? 'مخزن رئيسي' : r.is_kiosk ? 'بوث' : r.is_online ? 'أونلاين' : 'فرع') }, { key: 'parent', label: 'يتبع فرع', render: (r) => r.parent?.name ?? '—' }, { key: 'phone', label: 'الهاتف' }, { key: 'is_active', label: 'الحالة' }]}
+    columns={[{ key: 'code', label: 'الرمز' }, { key: 'name', label: 'الفرع' }, { key: 'type', label: 'النوع', render: (r) => (r.type === 'main_warehouse' ? 'مخزن رئيسي' : r.is_kiosk ? 'بوث' : r.is_online ? 'أونلاين' : 'فرع') }, { key: 'parent', label: 'يتبع', render: (r) => r.parent?.name ?? '—' }, { key: 'phone', label: 'الهاتف' }, { key: 'is_active', label: 'الحالة' }]}
     fields={[{ name: 'code', label: 'الرمز', required: true }, { name: 'name', label: 'الاسم', required: true },
-      { name: 'is_kiosk', label: 'هذا بوث (نقطة بيع متنقلة)', type: 'checkbox', default: false },
+      { name: 'is_kiosk', label: 'هذا بوث (يتبع المخزن الرئيسي تلقائياً)', type: 'checkbox', default: false },
       { name: 'is_online', label: 'فرع أونلاين (يبيع من كمية مخصصة له من المخزن الرئيسي)', type: 'checkbox', default: false },
-      { name: 'parent_branch_id', label: 'الفرع التابع له (للبوث فقط)', type: 'select', optionsFrom: { table: 'branches', filter: { type: 'branch', is_kiosk: false } } },
       { name: 'location_note', label: 'موقع البوث (مهرجان / مول)' },
       { name: 'manager_id', label: 'المدير', type: 'select', optionsFrom: { table: 'employees', label: 'full_name' } },
       { name: 'phone', label: 'الهاتف' }, { name: 'address', label: 'العنوان' }, active]} />

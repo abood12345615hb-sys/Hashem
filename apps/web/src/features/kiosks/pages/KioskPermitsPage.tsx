@@ -114,7 +114,7 @@ export default function KioskPermitsPage() {
             <Field label="إلى تاريخ *"><Input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
           </div>
           <Field label="ملاحظة (اسم المهرجان، الموقع...)"><Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
-          <p className="text-xs text-brand-400">أي إذن مفتوح سابق لنفس البوث يُقفل تلقائياً. لإنشاء بوث جديد استخدم صفحة الفروع.</p>
+          <p className="text-xs text-brand-400">أي إذن مفتوح سابق لنفس البوث يُقفل تلقائياً. لإنشاء بوث جديد: أضف مستخدماً بدور «بوث» أو استخدم صفحة الفروع. كل البوثات تتبع المخزن الرئيسي.</p>
         </div>}
       </Modal>
 

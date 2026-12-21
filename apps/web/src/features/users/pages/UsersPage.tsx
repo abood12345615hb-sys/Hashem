@@ -50,7 +50,7 @@ export default function UsersPage() {
     queryKey: ['users-lookups'],
     queryFn: async () => {
       const [r, b, e] = await Promise.all([
-        supabase.from('roles').select('id,name').order('name'), supabase.from('branches').select('id,name').eq('is_active', true).order('name'),
+        supabase.from('roles').select('id,name,code').order('name'), supabase.from('branches').select('id,name,type,is_kiosk,is_active').order('name'),
         supabase.from('employees').select('id,full_name').eq('status', 'active').order('full_name')])
       return { roles: r.data ?? [], branches: b.data ?? [], employees: e.data ?? [] }
     },
@@ -58,6 +58,15 @@ export default function UsersPage() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }))
+
+  // البوث يتبع المخزن الرئيسي فقط: اختيار الدور يثبّت الموقع، والمخزن الرئيسي هنا = إنشاء بوث جديد تلقائياً
+  const mainId = lk?.branches.find((b) => b.type === 'main_warehouse')?.id ?? ''
+  const booths = lk?.branches.filter((b) => b.is_kiosk) ?? []
+  const isKiosk = (roleId: string) => lk?.roles.find((r) => r.id === roleId)?.code === 'kiosk'
+  const pickRole = (roleId: string) => setF((s) => {
+    const was = isKiosk(s.role_id), now = isKiosk(roleId)
+    return { ...s, role_id: roleId, branch_id: was === now ? s.branch_id : now ? mainId : '' }
+  })
 
   const save = async () => {
     if (!f.full_name || !f.role_id || !f.branch_id) return toast.error('أكمل: الاسم والدور والفرع')
@@ -71,6 +80,7 @@ export default function UsersPage() {
         if (error) throw error
       }
       toast.success('تم الحفظ'); setModal(null); refresh()
+      ;['branches', 'users-lookups', 'kiosk-permits'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
     } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
 
@@ -113,8 +123,10 @@ export default function UsersPage() {
           {modal === 'create' && <>
             <Field label="اسم المستخدم *" hint="يُحوَّل داخلياً إلى username@hashim.local"><Input dir="ltr" value={f.username} onChange={(e) => set('username', e.target.value)} /></Field>
             <Field label="كلمة المرور *" hint="10 أحرف على الأقل"><Input type="password" value={f.password} onChange={(e) => set('password', e.target.value)} /></Field></>}
-          <Field label="الدور *"><Select value={f.role_id} onChange={(e) => set('role_id', e.target.value)}><option value="">— اختر —</option>{lk?.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
-          <Field label="الفرع *"><Select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value="">— اختر —</option>{lk?.branches.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
+          <Field label="الدور *"><Select value={f.role_id} onChange={(e) => pickRole(e.target.value)}><option value="">— اختر —</option>{lk?.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
+          {isKiosk(f.role_id) ? <Field label="البوث (يتبع المخزن الرئيسي) *" hint="لكل بوث مخزونه ومبيعاته المستقلة، ويعمل بعد إصدار إذن تشغيل من «أذونات البوثات»">
+            <Select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value={mainId}>بوث جديد من المخزن الرئيسي</option>{booths.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>
+          : <Field label="الفرع *"><Select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value="">— اختر —</option>{lk?.branches.filter((r) => !r.is_kiosk && (r.is_active || r.id === f.branch_id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Field>}
           <Field label="الموظف المرتبط" className="sm:col-span-2" hint="يُربط حساب البائع بملفه (للعمولات)"><Select value={f.employee_id} onChange={(e) => set('employee_id', e.target.value)}><option value="">— بدون —</option>{lk?.employees.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</Select></Field>
         </div>
       </Modal>

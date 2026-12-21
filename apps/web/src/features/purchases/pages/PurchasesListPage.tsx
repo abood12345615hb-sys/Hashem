@@ -36,7 +36,7 @@ export default function PurchasesListPage() {
     { key: 'supplier', header: 'المورد', render: (r) => r.supplier?.name },
     { key: 'invoice_date', header: 'التاريخ', render: (r) => fmtDate(r.invoice_date) },
     { key: 'discount', header: 'الخصم', render: (r) => fmtMoney(r.discount) },
-    { key: 'tax_amount', header: 'الضريبة', render: (r) => fmtMoney(r.tax_amount) },
+    { key: 'tax_amount', header: 'الضريبة', render: (r) => <>{fmtMoney(r.tax_amount)}{Number(r.tax_rate) > 0 && <span className="text-xs text-brand-300"> ({Number(r.tax_rate)}%)</span>}</> },
     { key: 'total', header: 'قيمة الفاتورة', render: (r) => <b>{fmtMoney(r.total)}</b> },
     { key: 'paid_amount', header: 'المدفوع', render: (r) => fmtMoney(r.paid_amount) },
     { key: 'remaining', header: 'المتبقي', render: (r) => (Number(r.remaining) > 0 ? <span className="text-red-600">{fmtMoney(r.remaining)}</span> : '—') },
