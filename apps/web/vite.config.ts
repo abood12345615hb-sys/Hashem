@@ -10,6 +10,7 @@ export default defineConfig({
   base: '/',
   plugins: [react()],
   define: {
+    __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version),
     __PUSH_ANDROID__: JSON.stringify(fb('google-services.json')),
     __PUSH_IOS__: JSON.stringify(fb('GoogleService-Info.plist')),
   },

@@ -1,7 +1,7 @@
 {
   "name": "hashim-erp-web",
   "private": true,
-  "version": "9.5.3",
+  "version": "9.5.4",
   "type": "module",
   "scripts": {
     "dev": "vite",

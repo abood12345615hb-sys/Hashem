@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { fmtDateTime } from '@/lib/formatters'
 import { PushToggle } from '@/components/shared/PushToggle'
+import { updateUrl, useUpdate } from '@/store/update.store'
 import { ListSkeleton } from '@/components/ui/Skeleton'
 
 const PAGE = 50
@@ -39,10 +40,12 @@ const TYPE_LABEL: Record<string, string> = {
   new_leave: 'طلب إجازة',
   new_complaint: 'شكوى',
   admin_message: 'رسالة الإدارة',
+  app_update: 'تحديث التطبيق',
 }
 
 export default function NotificationsPage() {
   const qc = useQueryClient()
+  const updateAvailable = useUpdate((s) => s.available)
   const [filter, setFilter] = useState<'all' | 'unread' | 'important'>('all')
 
   const list = useInfiniteQuery({
@@ -109,6 +112,7 @@ export default function NotificationsPage() {
                   {n.body && <div className="text-sm text-stone-600">{n.body}</div>}
                   <div className="mt-1 flex items-center gap-3 text-xs text-stone-400">
                     <span>{fmtDateTime(n.created_at)}</span>
+                    {n.type === 'app_update' && updateAvailable && <a href={updateUrl()} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700">تحديث الآن</a>}
                     {to && <Link to={to} onClick={() => !n.is_read && markOne(n.id)} className="flex items-center text-brand-700">فتح <ChevronLeft className="h-3 w-3" /></Link>}
                     {!n.is_read && <button onClick={() => markOne(n.id)} className="text-brand-700">تعليم كمقروء</button>}
                   </div>

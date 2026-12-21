@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp, ChevronDown, Globe, Monitor, Smartphone } from 'lucide-react'
+import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp, ArrowUpCircle, ChevronDown, Globe, Monitor, Smartphone } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { isIOS, iosBrowser, iosIsRtl, useCanInstall, useInstall, type IosBrowser } from '@/lib/pwaInstall'
 import { toast } from '@/store/toast.store'
 import { DOWNLOADS, devicePlatform, type DevicePlatform } from '@/lib/downloads'
+import { APP_VERSION, updateUrl, useUpdate } from '@/store/update.store'
+import { devicePlatform as appKind } from '@/lib/device'
 
 const SEEN_KEY = 'hashim-install-banner-seen'
 
@@ -18,6 +20,8 @@ export function InstallButton() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const platform = devicePlatform()
+  const { latest, available } = useUpdate()
+  const label = available ? t('تحديث متوفر') : t('تنزيل التطبيق')
 
   const installWeb = async () => {
     if (busy) return
@@ -48,20 +52,37 @@ export function InstallButton() {
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={busy}
-        title={t('تنزيل التطبيق')}
-        aria-label={t('تنزيل التطبيق')}
+        title={label}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] disabled:opacity-60 sm:px-3"
+        className="relative flex items-center gap-1.5 rounded-xl border border-gold-300/70 bg-gold-50 px-2.5 py-1.5 text-xs font-semibold text-gold-800 transition hover:bg-gold-100 active:scale-[.98] disabled:opacity-60 sm:px-3"
       >
         <Download className="h-4 w-4" />
-        <span className="hidden sm:inline">{t('تنزيل التطبيق')}</span>
+        <span className="hidden sm:inline">{label}</span>
+        {available && <span aria-hidden className="absolute -end-1 -top-1 h-3 w-3 rounded-full border-2 border-cream-50 bg-red-600" />}
         <ChevronDown className={`hidden h-3.5 w-3.5 transition sm:block ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
       {open && (
         <div role="menu" className="card fixed inset-x-2 top-16 z-50 overflow-hidden p-1.5 sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-80">
+          {available && (
+            <a role="menuitem" href={updateUrl()} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
+              className="mb-1 flex items-center gap-3 rounded-xl border border-gold-300 bg-gold-50 px-2.5 py-2.5 text-gold-800 transition hover:bg-gold-100">
+              <ArrowUpCircle className="h-8 w-8 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold">{t('تحديث متوفر')} <span dir="ltr">{latest}</span></span>
+                <span className="block text-xs">{t('إصدارك الحالي')} <span dir="ltr">{APP_VERSION}</span></span>
+              </span>
+              <Download className="h-5 w-5 shrink-0" />
+            </a>
+          )}
+          {!available && latest && (
+            <div className="px-3 pt-2 text-xs text-stone-600">
+              {appKind() === 'web' ? t('آخر إصدار للتطبيقات') : t('تطبيقك محدّث')} <b dir="ltr">{latest}</b>
+            </div>
+          )}
           <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold text-stone-500">{t('اختر نسخة جهازك')}</div>
           {sorted.map((it, i) => {
             const recommended = i === 0 && it.for.includes(platform)

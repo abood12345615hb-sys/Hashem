@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { toast } from '@/store/toast.store'
 import { useCurrencies } from '@/hooks/useLookups'
 import { useAuth } from '@/store/auth.store'
+import { useUpdate } from '@/store/update.store'
 import { startBackupScheduler, stopBackupScheduler } from '@/lib/backup'
 import { errMsg } from '@/lib/errors'
 
@@ -67,6 +68,15 @@ export function RealtimeSync() {
           const n = payload.new as { title?: string }
           if (n?.title) toast.info(`🔔 ${n.title}`)
         }
+      })
+    }
+    // إشعارات موجّهة للمستخدم نفسه (رسائل الإدارة، توفر تحديث): لا يشملها اشتراك الدور
+    if (userId) {
+      ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }, (payload) => {
+        schedule('notifications')
+        const n = payload.new as { title?: string; type?: string }
+        if (n?.title) toast.info(`🔔 ${n.title}`)
+        if (n?.type === 'app_update') void useUpdate.getState().check()
       })
     }
     ch.subscribe()

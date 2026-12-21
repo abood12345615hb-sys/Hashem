@@ -26,6 +26,9 @@ function safeName(name) {
   return n
 }
 
+// بدونه لا تظهر إشعارات ويندوز باسم التطبيق (يطابق appId في package.json)
+app.setAppUserModelId('com.hashim.erp')
+
 let win = null
 if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
