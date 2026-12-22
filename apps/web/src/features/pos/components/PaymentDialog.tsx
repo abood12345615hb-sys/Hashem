@@ -13,9 +13,9 @@ import { Input, Select } from '@/components/ui/Field'
 /** amount بالعملة الأساسية دائماً؛ لطريقة دفع بعملة أجنبية يُرسل amount_fc وسعر الصرف أيضاً */
 export interface PaymentLine { payment_method_id: string; amount: number; received_amount: number; currency_code?: string | null; amount_fc?: number | null; exchange_rate?: number | null }
 
-/** net = صافي الفاتورة قبل الضريبة. الضريبة (taxRate) تُضاف على المدفوع بالشبكة فقط */
-export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
-  net: number; taxRate: number; onClose: () => void; onConfirm: (payments: PaymentLine[], sums: { tax: number; total: number }) => void; busy: boolean
+/** net = صافي الفاتورة قبل الضريبة. الضريبة (taxRate) تُضاف على المدفوع بالأنواع taxTypes فقط */
+export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy }: {
+  net: number; taxRate: number; taxTypes: string[]; onClose: () => void; onConfirm: (payments: PaymentLine[], sums: { tax: number; total: number }) => void; busy: boolean
 }) {
   const { data: methods } = usePaymentMethods()
   const { data: creditCfg } = useSetting<{ value: boolean }>('sales.allow_credit', { value: true })
@@ -39,7 +39,8 @@ export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
   useEffect(() => {
     if (methods?.length && lines.length === 0) {
       const cash = methods.find((m) => m.is_cash && !isForeign(m.currency_code)) ?? methods[0]
-      setLines([{ payment_method_id: cash.id, amount: net, received_amount: net }])
+      const amount = taxTypes.includes(cash.type) ? withCardTax(net, taxRate) : net
+      setLines([{ payment_method_id: cash.id, amount, received_amount: amount }])
     }
   }, [methods]) // eslint-disable-line
 
@@ -59,8 +60,10 @@ export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
   const cleanPhone = (v: string) => v.replace(/[^0-9+]/g, '')
   const phoneOk = (v: string) => cleanPhone(v).replace('+', '').length >= 7
 
-  const isCard = (id: string) => methods?.find((m) => m.id === id)?.type === 'bank'
-  const tax = cardTax(lines.reduce((s, l) => s + (isCard(l.payment_method_id) ? Number(l.amount) || 0 : 0), 0), taxRate)
+  const isTaxed = (id: string) => taxTypes.includes(methods?.find((m) => m.id === id)?.type ?? '')
+  // كل الأنواع خاضعة: الضريبة على الفاتورة كلها (تشمل الآجل)
+  const allTaxed = ['bank', 'cash', 'transfer'].every((x) => taxTypes.includes(x))
+  const tax = allTaxed ? round2((net * taxRate) / 100) : cardTax(lines.reduce((s, l) => s + (isTaxed(l.payment_method_id) ? Number(l.amount) || 0 : 0), 0), taxRate)
   const total = round2(net + tax)
   const paid = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const received = round2(lines.reduce((s, l) => s + (Number(l.received_amount) || 0), 0))
@@ -83,8 +86,8 @@ export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
         <div className="text-xs text-stone-500">المطلوب</div>
         <div className="text-3xl font-bold text-brand-700">{fmtMoney(total)}</div>
         {tax > 0
-          ? <div className="mt-1 text-xs text-stone-600"><span>{fmtMoney(net)}</span> + <span>ضريبة الشبكة</span> {fmtNum(taxRate)}% <b>{fmtMoney(tax)}</b></div>
-          : taxRate > 0 && <div className="mt-1 text-xs text-stone-500">بدون ضريبة — تُضاف عند الدفع بالشبكة فقط</div>}
+          ? <div className="mt-1 text-xs text-stone-600"><span>{fmtMoney(net)}</span> + <span>ضريبة</span> {fmtNum(taxRate)}% <b>{fmtMoney(tax)}</b></div>
+          : taxRate > 0 && <div className="mt-1 text-xs text-stone-500">{taxTypes.includes('transfer') ? 'بدون ضريبة — تُضاف عند الدفع بالشبكة أو التحويل' : taxTypes.includes('cash') ? 'بدون ضريبة — تُضاف عند الدفع بالشبكة أو نقداً' : 'بدون ضريبة — تُضاف عند الدفع بالشبكة فقط'}</div>}
       </div>
 
       <div className="space-y-2">
@@ -93,7 +96,7 @@ export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
             <Select value={l.payment_method_id} onChange={(e) => {
               const id = e.target.value; const c = curOf(id); const r = c ? rates[c] ?? 0 : 0
               // التبديل من/إلى الشبكة يضيف ضريبتها على مبلغ السطر أو يزيلها
-              const was = isCard(l.payment_method_id), now = isCard(id)
+              const was = isTaxed(l.payment_method_id), now = isTaxed(id)
               const amount = was === now ? l.amount : now ? withCardTax(l.amount, taxRate) : withoutCardTax(l.amount, taxRate)
               const received_amount = was === now ? l.received_amount : amount
               update(i, c && r > 0 ? { payment_method_id: id, currency_code: c, exchange_rate: r, amount_fc: round2(amount / r), amount, received_amount: amount }
@@ -115,7 +118,7 @@ export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
         ))}
         <div className="flex items-center gap-2 text-[11px] text-stone-400"><span className="flex-1">طريقة الدفع</span><span className="flex-1">المبلغ</span><span className="flex-1">المستلم</span><span className="w-8" /></div>
         <Button size="sm" variant="secondary" onClick={() => {
-          const id = methods?.[0]?.id ?? '', left = Math.max(remaining, 0), amount = isCard(id) ? withCardTax(left, taxRate) : left
+          const id = methods?.[0]?.id ?? '', left = Math.max(remaining, 0), amount = isTaxed(id) ? withCardTax(left, taxRate) : left
           setLines([...lines, { payment_method_id: id, amount, received_amount: amount }])
         }}>
           <Plus className="h-4 w-4" /> إضافة طريقة دفع

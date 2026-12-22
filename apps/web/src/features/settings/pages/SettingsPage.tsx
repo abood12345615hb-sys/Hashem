@@ -17,6 +17,7 @@ import { DropZone } from '@/components/ui/DropZone'
 import { FormCardSkeleton } from '@/components/ui/Skeleton'
 import { BackupTab } from '../components/BackupTab'
 import { BroadcastTab } from '../components/BroadcastTab'
+import type { PosTaxSetting } from '@/hooks/useTaxMode'
 import { usePosDiscountSetting, type PosDiscountMode } from '@/hooks/usePosDiscount'
 import { IDLE_KEY, type IdleSetting } from '@/components/shared/IdleLogout'
 import { prepareUpload } from '@/lib/compress'
@@ -53,7 +54,7 @@ export default function SettingsPage() {
           {tab === 'invoice' && <InvoiceTab canEdit={canEdit} />}
           {tab === 'commission' && <CommissionTab canEdit={canEdit} />}
           {tab === 'inventory' && <InventoryTab canEdit={canEdit} />}
-          {tab === 'taxes' && <div className="space-y-5"><TaxModeCard /><TaxesPage /></div>}
+          {tab === 'taxes' && <div className="space-y-5"><PosTaxCard /><TaxModeCard /><TaxesPage /></div>}
           {tab === 'payments' && <PaymentMethodsPage />}
           {tab === 'units' && <UnitsPage />}
           {tab === 'categories' && <div className="card p-8 text-center"><p className="mb-4 text-brand-500">تُدار التصنيفات من صفحتها المستقلة.</p><Link to="/categories" className="btn bg-brand-700 text-cream-50">فتح التصنيفات</Link></div>}
@@ -207,6 +208,28 @@ function InventoryTab({ canEdit }: { canEdit: boolean }) {
   )
 }
 
+/** ضريبة نقطة البيع حسب طريقة الدفع — يغيّرها مدير النظام فقط (مفروض من الخادم) */
+function PosTaxCard() {
+  const isAdmin = useAuth((s) => s.profile?.role.code === 'super_admin')
+  const qc = useQueryClient()
+  const { v, setV, save, busy, loading } = useSettingForm<PosTaxSetting>('tax.pos_payments', { cash: false, transfer: false })
+  const row = (label: string, on: boolean, set?: (x: boolean) => void) => (
+    <label className={clsx('flex items-center gap-2 rounded-xl border p-3 text-sm font-semibold', on ? 'border-brand-700 bg-brand-50' : 'border-cream-300', (!set || !isAdmin) && 'cursor-not-allowed opacity-80')}>
+      <input type="checkbox" className="accent-brand-700" checked={on} disabled={!set || !isAdmin} onChange={(e) => set?.(e.target.checked)} />{label}
+    </label>
+  )
+  return (
+    <SettingCard title="ضريبة نقطة البيع حسب طريقة الدفع" canEdit={isAdmin} busy={busy} loading={loading} onSave={async () => { await save(); void qc.invalidateQueries({ queryKey: ['pos-tax-types'] }) }}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {row('شبكة (دائماً)', true)}
+        {row('نقدي', !!v.cash, (cash) => setV({ ...v, cash }))}
+        {row('تحويل', !!v.transfer, (transfer) => setV({ ...v, transfer }))}
+      </div>
+      <p className="text-xs text-brand-300">تُضاف نسبة الضريبة فوق صافي الفاتورة بعد الخصم للطرق المحددة. عند تحديد الطرق الثلاث تشمل البيع الآجل أيضاً. يسري على الفواتير الجديدة فقط.</p>
+    </SettingCard>
+  )
+}
+
 /** طريقة احتساب الضريبة — يغيّرها مدير النظام فقط (مفروض من الخادم) */
 function TaxModeCard() {
   const isAdmin = useAuth((s) => s.profile?.role.code === 'super_admin')
@@ -225,7 +248,7 @@ function TaxModeCard() {
           </label>
         ))}
       </div>
-      <p className="text-xs text-brand-300">يسري على عروض الأسعار وأوامر البيع. في نقطة البيع: تُضاف الضريبة فوق صافي الفاتورة عند الدفع بالشبكة فقط، والنقد والتحويل بدون ضريبة. {isAdmin ? '' : 'التغيير متاح لمدير النظام فقط.'}</p>
+      <p className="text-xs text-brand-300">يسري على عروض الأسعار وأوامر البيع. ضريبة نقطة البيع لها إعدادها المستقل أعلاه. {isAdmin ? '' : 'التغيير متاح لمدير النظام فقط.'}</p>
     </SettingCard>
   )
 }

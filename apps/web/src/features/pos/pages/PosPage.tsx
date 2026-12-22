@@ -1,3 +1,4 @@
+import { usePosTaxTypes } from '@/hooks/useTaxMode'
 import { useInPane } from '@/features/dashboard/workspace/PaneContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -137,6 +138,11 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     return Math.floor(gross * globalPct * 10 + 1e-6) / 1000
   }, [forced, cart.headerDiscount, saleItems, globalPct])
   const totals = useMemo(() => computeSale(saleItems, headerDiscount), [saleItems, headerDiscount])
+  // إن كان النقد خاضعاً للضريبة يظهر الصافي شاملاً لها من السلة مباشرة
+  const taxTypes = usePosTaxTypes()
+  const cashTaxed = taxTypes.includes('cash') && totals.rate > 0
+  const withTax = withCardTax(totals.net, totals.rate)
+  const due = cashTaxed ? withTax : totals.net
   const discountOver = !forced && discountLimit != null && totals.gross > 0 && (totals.discount / totals.gross) * 100 > discountLimit + 0.001
 
   const addProduct = (p: any) => {
@@ -225,7 +231,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       customer_phone: cart.customer?.phone ?? null,
       note: invoiceNote || null,
       discount: headerDiscount,
-      tax_on_top: true, // ضريبة الشبكة تُضاف فوق الصافي (patch_49)
+      tax_on_top: true, tax_types: taxTypes, // الضريبة تُضاف فوق الصافي حسب طريقة الدفع (patch_49)
       items: saleItems.map((i) => ({
         product_id: i.product_id,
         qty: i.qty,
@@ -237,6 +243,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     const { data, error } = navigator.onLine ? await supabase.rpc('fn_create_sale', { p: payload }) : { data: null, error: new Error('offline') }
     setBusy(false)
     if (error) {
+      if (/TAX_RULE_CHANGED/.test(error.message)) { setPayOpen(false); void qc.invalidateQueries({ queryKey: ['pos-tax-types'] }) }
       if (!isNetworkError(error)) return toast.error(errMsg(error))
       // لا اتصال: حفظ البيع في الطابور وطباعة إيصال مؤقت
       if (payload.sales_order_id || payments.some((p) => p.currency_code)) return toast.error('أوامر البيع والدفع بعملة أجنبية تحتاج اتصالاً بالإنترنت')
@@ -358,7 +365,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         <button onClick={() => setCartOpen(true)} className={`mt-2 flex shrink-0 items-center gap-3 rounded-2xl bg-gradient-to-l from-brand-800 to-brand-950 px-4 py-3.5 text-cream-100 ${inPane ? '' : 'lg:hidden'}`}>
           <ShoppingCart className="h-5 w-5 text-gold-300" />
           <span className="font-bold">السلة ({count})</span>
-          <b className="ms-auto text-lg text-gold-200">{fmtMoney(totals.net)}</b>
+          <b className="ms-auto text-lg text-gold-200">{fmtMoney(due)}</b>
         </button>
       </section>
 
@@ -436,6 +443,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
             <span>المجموع</span>
             <span>{fmtMoney(totals.gross)}</span>
           </div>
+          {cashTaxed && <div className="flex justify-between"><span>ضريبة القيمة المضافة</span><span>{fmtMoney(withTax - totals.net)}</span></div>}
           {totals.discount > 0 && (
             <div className="flex justify-between text-red-600">
               <span>إجمالي الخصم</span>
@@ -464,16 +472,16 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
           </div>}
           <div className="flex justify-between text-2xl font-bold text-brand-700">
             <span>الصافي</span>
-            <span>{fmtMoney(totals.net)}</span>
+            <span>{fmtMoney(due)}</span>
           </div>
-          {totals.rate > 0 && totals.net > 0 && <div className="flex justify-between text-xs text-stone-500"><span>عند الدفع بالشبكة (مع الضريبة)</span><span>{fmtMoney(withCardTax(totals.net, totals.rate))}</span></div>}
+          {!cashTaxed && totals.rate > 0 && totals.net > 0 && <div className="flex justify-between text-xs text-stone-500"><span>عند الدفع بالشبكة (مع الضريبة)</span><span>{fmtMoney(withTax)}</span></div>}
                     <Button data-hotkey="F10" variant="success" size="lg" className="w-full" disabled={!cart.items.length} onClick={() => setPayOpen(true)}>
-            الدفع {fmtMoney(totals.net)}<span className="hidden text-xs opacity-80 lg:inline">(F10)</span>
+            الدفع {fmtMoney(due)}<span className="hidden text-xs opacity-80 lg:inline">(F10)</span>
           </Button>
         </div>
       </aside>
 
-      {payOpen && <PaymentDialog net={totals.net} taxRate={totals.rate} busy={busy} onClose={() => setPayOpen(false)} onConfirm={confirmSale} />}
+      {payOpen && <PaymentDialog net={totals.net} taxRate={totals.rate} taxTypes={taxTypes} busy={busy} onClose={() => setPayOpen(false)} onConfirm={confirmSale} />}
       {closeOpen && <CloseShiftDialog shiftId={shift.id} onClose={() => setCloseOpen(false)} />}
       {queueOpen && <OfflineQueueDialog onClose={() => setQueueOpen(false)} />}
       <ReceiptModal data={receipt} animate onClose={() => setReceipt(null)} />

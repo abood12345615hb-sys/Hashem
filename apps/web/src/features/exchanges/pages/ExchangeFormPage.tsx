@@ -5,6 +5,7 @@ import { Search, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
+import { usePosTaxTypes } from '@/hooks/useTaxMode'
 import { useAuth } from '@/store/auth.store'
 import { useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { fmtMoney, fmtNum, round2 } from '@/lib/formatters'
@@ -62,7 +63,8 @@ export default function ExchangeFormPage() {
     queryKey: ['sales-tax-rate'], staleTime: 10 * 60_000,
     queryFn: async () => Number((await supabase.from('tax_rates').select('rate').eq('is_active', true).order('rate', { ascending: false }).limit(1).maybeSingle()).data?.rate ?? 0),
   })
-  const byCard = methods?.find((m) => m.id === method)?.type === 'bank'
+  const taxTypes = usePosTaxTypes()
+  const byCard = taxTypes.includes((method ? methods?.find((m) => m.id === method) : methods?.find((m) => m.is_cash))?.type ?? '')
 
   // تقدير بنفس معادلات fn_post_exchange (patch_49)
   const totals = useMemo(() => {
@@ -71,7 +73,7 @@ export default function ExchangeFormPage() {
     const linesTotal = (inv?.items ?? []).reduce((s: number, i: any) => s + Number(i.line_total), 0)
     if (linesTotal > 0) ret = (ret * Number(inv!.total)) / linesTotal // خصم الفاتورة العام
     let nw = given.reduce((s, g) => s + g.qty * g.price, 0)
-    if (inv?.tax_scope === 'card' && !inv.prices_include_tax && Number(inv.total) > 0) {
+    if (inv?.tax_scope === 'payment' && !inv.prices_include_tax && Number(inv.total) > 0) {
       const rtax = round2((ret * Number(inv.tax_amount)) / Number(inv.total)), rnet = ret - rtax
       nw += nw >= rnet ? rtax + (byCard ? ((nw - rnet) * taxRate) / 100 : 0) : (nw * rtax) / rnet
     }
@@ -150,7 +152,7 @@ export default function ExchangeFormPage() {
               <div className="flex justify-between"><span>قيمة البديل</span><b>{fmtMoney(totals.nw)}</b></div>
               <div className={`flex justify-between border-t border-cream-300 pt-2 text-base font-bold ${totals.diff > 0 ? 'text-emerald-700' : totals.diff < 0 ? 'text-red-600' : ''}`}>
                 <span>{totals.diff > 0 ? 'المطلوب من العميل' : totals.diff < 0 ? 'المطلوب إرجاعه للعميل' : 'بدون فرق'}</span><span>{fmtMoney(Math.abs(totals.diff))}</span></div>
-              <p className="text-[11px] text-brand-300">الضريبة على الفرق تُضاف عند تسويته بالشبكة فقط. الرقم النهائي يحسبه الخادم.</p>
+              <p className="text-[11px] text-brand-300">الضريبة على الفرق تتبع طريقة تسويته. الرقم النهائي يحسبه الخادم.</p>
             </div>
           </div>
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => nav('/exchanges')}>إلغاء</Button><Button variant="gold" size="lg" loading={busy} disabled={!shift} onClick={submit}>تنفيذ الاستبدال</Button></div>

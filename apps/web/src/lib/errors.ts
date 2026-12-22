@@ -127,6 +127,7 @@ const MAP: Record<string, string> = {
   PO_NOT_FOUND: 'أمر الشراء غير موجود',
   PO_NOT_APPROVED: 'أمر الشراء غير معتمد',
   EXPIRY_REQUIRED: 'هذا المنتج يتطلب تاريخ انتهاء',
+  TAX_RULE_CHANGED: 'تغيّر إعداد الضريبة — افتح الدفع من جديد ليُحسب المبلغ الصحيح',
   INVALID_TAX: 'قيمة الضريبة غير صحيحة',
   INVALID_ITEM: 'بيانات أحد البنود غير صحيحة',
   COMPLAINT_DATA_REQUIRED: 'اكتب اسم الموظف المشكو بحقه وتفاصيل الشكوى',
