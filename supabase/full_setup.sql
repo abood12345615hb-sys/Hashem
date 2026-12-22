@@ -14715,3 +14715,1824 @@ begin
   return coalesce(new, old);
 end $$;
 
+
+
+-- ###################### 39) 20260101003700_patch_37_push_notifications.sql ######################
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Patch 37 — إشعارات تصل والتطبيق مغلق (Firebase Cloud Messaging)
+--   • push_tokens: رمز الإشعار لكل جهاز (Android / iOS / الويب) مرتبط بالمستخدم
+--   • fn_register_push_token / fn_unregister_push_token: يسجّل التطبيق جهازه بعد الدخول ويحذفه عند الخروج
+--   • internal_push_targets: من يجب أن يصله الإشعار (نفس منطق ظهوره في جرس الإشعارات)
+--   • محفّز على notifications يستدعي دالة send-push (Edge Function) عبر pg_net لكل إشعار جديد
+--
+-- لا أسرار في قاعدة البيانات: الدالة send-push تقبل فقط إشعاراً أُنشئ خلال آخر 10 دقائق ولم يُرسل بعد
+-- (عمود pushed_at يُعلَّم ذرّياً)، فلا يستطيع أحد إرسال إشعار من خارج النظام ولا تكراره.
+-- إن لم يُضبط سرّ FIREBASE_SERVICE_ACCOUNT في الدالة فإنها تتجاهل الطلب بهدوء.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+create extension if not exists pg_net with schema extensions;
+
+-- ─── رموز الأجهزة ───
+create table if not exists public.push_tokens (
+  token        text primary key check (length(token) between 20 and 4096),
+  user_id      uuid not null references public.profiles(id) on delete cascade,
+  platform     text not null check (platform in ('android', 'ios', 'web')),
+  user_agent   text,
+  created_at   timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+create index if not exists push_tokens_user_idx on public.push_tokens (user_id);
+
+alter table public.push_tokens enable row level security;
+-- المستخدم يرى أجهزته فقط؛ الكتابة عبر الدوال أدناه فقط
+drop policy if exists sel on public.push_tokens;
+create policy sel on public.push_tokens for select to authenticated using (user_id = (select auth.uid()));
+revoke insert, update, delete, truncate on public.push_tokens from anon, authenticated;
+
+create or replace function public.fn_register_push_token(p_token text, p_platform text, p_user_agent text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if p_platform not in ('android', 'ios', 'web') then raise exception 'INVALID_PLATFORM'; end if;
+  if p_token is null or length(p_token) not between 20 and 4096 then raise exception 'INVALID_TOKEN'; end if;
+  -- الجهاز نفسه قد ينتقل لمستخدم آخر (جهاز مشترك): الرمز يتبع آخر من سجّل الدخول عليه
+  insert into public.push_tokens (token, user_id, platform, user_agent)
+  values (p_token, v_uid, p_platform, left(p_user_agent, 300))
+  on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform,
+    user_agent = excluded.user_agent, last_seen_at = now();
+  -- حد أقصى 15 جهازاً لكل مستخدم (يُحذف الأقدم)
+  delete from public.push_tokens where token in (
+    select token from public.push_tokens where user_id = v_uid order by last_seen_at desc offset 15);
+end $$;
+
+create or replace function public.fn_unregister_push_token(p_token text)
+returns void language sql security definer set search_path = public as $$
+  delete from public.push_tokens where token = p_token and user_id = auth.uid()
+$$;
+
+revoke all on function public.fn_register_push_token(text, text, text) from public, anon;
+revoke all on function public.fn_unregister_push_token(text) from public, anon;
+grant execute on function public.fn_register_push_token(text, text, text) to authenticated;
+grant execute on function public.fn_unregister_push_token(text) to authenticated;
+
+-- ─── من يصله الإشعار: مطابق لسياسة القراءة على notifications ───
+create or replace function public.internal_push_targets(p_notification uuid)
+returns table (token text, platform text)
+language sql stable security definer set search_path = public as $$
+  select t.token, t.platform
+  from public.notifications n
+  join public.profiles p on p.is_active
+  join public.roles r on r.id = p.role_id
+  join public.push_tokens t on t.user_id = p.id
+  where n.id = p_notification
+    and (
+      -- لمستخدم بعينه
+      (n.user_id is not null and p.id = n.user_id)
+      -- لدور: في كل الفروع، أو فرع المستخدم، أو بوث تابع لفرعه، أو لمن يرى كل الفروع
+      or (n.role_id is not null and p.role_id = n.role_id and (
+            n.branch_id is null or p.branch_id = n.branch_id or r.all_branches or r.code = 'super_admin'
+            or exists (select 1 from public.branches b where b.id = n.branch_id and b.is_kiosk and b.parent_branch_id = p.branch_id)))
+      -- لكل من في فرع معيّن
+      or (n.user_id is null and n.role_id is null and n.branch_id is not null and p.branch_id = n.branch_id)
+    )
+$$;
+revoke all on function public.internal_push_targets(uuid) from public, anon, authenticated;
+grant execute on function public.internal_push_targets(uuid) to service_role;
+
+-- ─── تتبع الإرسال ───
+alter table public.notifications add column if not exists pushed_at timestamptz;
+
+-- ─── المحفّز: إشعار جديد ← دالة send-push ───
+create or replace function public.trg_notifications_push()
+returns trigger language plpgsql security definer set search_path = public, extensions as $$
+begin
+  -- لا يوقف أي خطأ هنا إنشاء الإشعار نفسه (الطلب غير متزامن عبر pg_net)
+  begin
+    perform net.http_post(
+      url := 'https://lezzbokwhctkfmlanibf.supabase.co/functions/v1/send-push',
+      body := jsonb_build_object('notification_id', new.id),
+      headers := jsonb_build_object('Content-Type', 'application/json'),
+      timeout_milliseconds := 8000);
+  exception when others then
+    raise warning 'push dispatch failed: %', sqlerrm;
+  end;
+  return new;
+end $$;
+revoke all on function public.trg_notifications_push() from public, anon, authenticated;
+
+drop trigger if exists push_dispatch on public.notifications;
+create trigger push_dispatch after insert on public.notifications
+  for each row execute function public.trg_notifications_push();
+
+
+-- ###################### 40) 20260101003800_patch_38_admin_broadcast.sql ######################
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Patch 38 — إرسال إشعارات من مدير النظام (لجميع الموظفين / المدراء / أدوار / فروع / موظفين محددين)
+--   • admin_broadcasts: سجل الرسائل المرسلة (يراه مدير النظام فقط)
+--   • fn_admin_broadcast: مدير النظام فقط، حد 20 رسالة في الساعة، تُسجَّل في سجل العمليات
+--   • كل مستلم يحصل على إشعار شخصي (user_id) فيصل لجرس الإشعارات ولأجهزته (Push) عبر patch 37
+-- ═══════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.admin_broadcasts (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (length(btrim(title)) between 1 and 120),
+  body        text check (body is null or length(body) <= 1000),
+  target      text not null check (target in ('all', 'managers', 'roles', 'branches', 'users')),
+  target_ids  uuid[] not null default '{}',
+  priority    text not null default 'normal' check (priority in ('normal', 'important')),
+  recipients  int not null default 0,
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists admin_broadcasts_created_idx on public.admin_broadcasts (created_at desc);
+
+alter table public.admin_broadcasts enable row level security;
+drop policy if exists sel on public.admin_broadcasts;
+create policy sel on public.admin_broadcasts for select to authenticated using (
+  exists (select 1 from public.profiles p join public.roles r on r.id = p.role_id
+          where p.id = (select auth.uid()) and p.is_active and r.code = 'super_admin'));
+revoke insert, update, delete, truncate on public.admin_broadcasts from anon, authenticated;
+
+-- أدوار «المدراء»
+create or replace function public.internal_manager_roles()
+returns text[] language sql immutable as $$ select array['branch_manager', 'warehouse_manager', 'head_office'] $$;
+
+create or replace function public.fn_admin_broadcast(
+  p_title text, p_body text, p_target text, p_ids uuid[] default '{}', p_priority text default 'normal')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_id uuid;
+  v_count int;
+  v_title text := btrim(coalesce(p_title, ''));
+  v_body text := nullif(btrim(coalesce(p_body, '')), '');
+  v_ids uuid[] := coalesce(p_ids, '{}');
+begin
+  if v_uid is null or not exists (
+    select 1 from public.profiles p join public.roles r on r.id = p.role_id
+    where p.id = v_uid and p.is_active and r.code = 'super_admin') then
+    raise exception 'FORBIDDEN';
+  end if;
+  if length(v_title) not between 1 and 120 or length(coalesce(v_body, '')) > 1000
+     or p_target not in ('all', 'managers', 'roles', 'branches', 'users')
+     or coalesce(p_priority, 'normal') not in ('normal', 'important')
+     or (p_target in ('roles', 'branches', 'users') and cardinality(v_ids) = 0)
+     or cardinality(v_ids) > 1000 then
+    raise exception 'BROADCAST_INVALID';
+  end if;
+  if (select count(*) from public.admin_broadcasts where created_by = v_uid and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'BROADCAST_RATE_LIMIT';
+  end if;
+
+  insert into public.admin_broadcasts (title, body, target, target_ids, priority, created_by)
+  values (v_title, v_body, p_target, case when p_target in ('all', 'managers') then '{}' else v_ids end, coalesce(p_priority, 'normal'), v_uid)
+  returning id into v_id;
+
+  insert into public.notifications (user_id, type, title, body, ref_table, ref_id, priority)
+  select p.id, 'admin_message', v_title, v_body, 'admin_broadcasts', v_id, coalesce(p_priority, 'normal')
+  from public.profiles p join public.roles r on r.id = p.role_id
+  where p.is_active and p.id <> v_uid
+    and case p_target
+      when 'all' then true
+      when 'managers' then r.code = any (public.internal_manager_roles())
+      when 'roles' then p.role_id = any (v_ids)
+      when 'branches' then p.branch_id = any (v_ids)
+      when 'users' then p.id = any (v_ids)
+    end;
+  get diagnostics v_count = row_count;
+
+  if v_count = 0 then raise exception 'BROADCAST_NO_RECIPIENTS'; end if;
+  update public.admin_broadcasts set recipients = v_count where id = v_id;
+
+  perform public.internal_audit('notifications', 'broadcast', 'admin_broadcasts', v_id, null,
+    jsonb_build_object('target', p_target, 'recipients', v_count, 'priority', coalesce(p_priority, 'normal')),
+    'إرسال إشعار: ' || v_title);
+  return jsonb_build_object('id', v_id, 'recipients', v_count);
+end $$;
+
+revoke all on function public.fn_admin_broadcast(text, text, text, uuid[], text) from public, anon;
+grant execute on function public.fn_admin_broadcast(text, text, text, uuid[], text) to authenticated;
+revoke all on function public.internal_manager_roles() from public, anon, authenticated;
+
+
+-- ###################### 41) 20260101003900_patch_39_sales_chart_and_app_review.sql ######################
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Patch 39
+--   1) صلاحية «حركة المبيعات» في لوحة التحكم (sales_chart:view)
+--      افتراضياً: مدير النظام (دائماً) + الإدارة الرئيسية + مدير الفرع، ويمكن منحها لمستخدم بعينه من شاشة الصلاحيات
+--   2) طلب حذف الحساب من داخل التطبيق (متطلب Apple 5.1.1(v)) — يصل إشعاراً لمدير النظام ويُسجَّل
+--   3) استثناء حسابات محددة من «اعتماد الأجهزة الجديدة» (مثل حساب مراجعة Apple) — مدير النظام فقط
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- ─── 1) حركة المبيعات ───
+insert into public.permissions (module, action)
+select 'sales_chart', 'view'
+ where not exists (select 1 from public.permissions where module = 'sales_chart' and action = 'view');
+
+insert into public.role_permissions (role_id, permission_id)
+select r.id, p.id
+  from public.roles r
+  join public.permissions p on p.module = 'sales_chart' and p.action = 'view'
+ where r.code in ('head_office', 'branch_manager')
+   and not exists (select 1 from public.role_permissions x where x.role_id = r.id and x.permission_id = p.id);
+
+-- ─── 2) طلب حذف الحساب ───
+create table if not exists public.account_deletion_requests (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  reason      text check (reason is null or length(reason) <= 500),
+  status      text not null default 'pending' check (status in ('pending', 'done', 'rejected')),
+  created_at  timestamptz not null default now(),
+  handled_by  uuid references public.profiles(id) on delete set null,
+  handled_at  timestamptz
+);
+create index if not exists account_deletion_requests_user_idx on public.account_deletion_requests (user_id, created_at desc);
+alter table public.account_deletion_requests enable row level security;
+drop policy if exists sel on public.account_deletion_requests;
+create policy sel on public.account_deletion_requests for select to authenticated
+  using (user_id = (select auth.uid()) or public.is_super_admin());
+revoke insert, update, delete, truncate on public.account_deletion_requests from anon, authenticated;
+
+create or replace function public.fn_request_account_deletion(p_reason text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_id uuid; v_name text;
+begin
+  if v_uid is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  -- طلب واحد مفتوح لكل مستخدم
+  select id into v_id from public.account_deletion_requests where user_id = v_uid and status = 'pending';
+  if v_id is not null then return v_id; end if;
+
+  insert into public.account_deletion_requests (user_id, reason)
+  values (v_uid, nullif(left(btrim(coalesce(p_reason, '')), 500), ''))
+  returning id into v_id;
+
+  select full_name into v_name from public.profiles where id = v_uid;
+  insert into public.notifications (role_id, type, title, body, ref_table, ref_id, priority)
+  select r.id, 'account_deletion', 'طلب حذف حساب', coalesce(v_name, 'مستخدم') || coalesce(' — ' || nullif(btrim(p_reason), ''), ''),
+         'account_deletion_requests', v_id, 'important'
+    from public.roles r where r.code = 'super_admin';
+
+  perform public.internal_audit('users', 'deletion_request', 'account_deletion_requests', v_id, null,
+    jsonb_build_object('user_id', v_uid), 'طلب حذف حساب');
+  return v_id;
+end $$;
+revoke all on function public.fn_request_account_deletion(text) from public, anon;
+grant execute on function public.fn_request_account_deletion(text) to authenticated;
+
+-- ─── 3) استثناء حسابات من اعتماد الأجهزة ───
+-- القيمة: {"value": ["<user uuid>", ...]} في settings بالمفتاح security.device_exempt_users
+create or replace function public.internal_device_exempt()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select (s.value -> 'value') ? auth.uid()::text
+      from public.settings s where s.key = 'security.device_exempt_users' and s.branch_id is null), false)
+$$;
+revoke all on function public.internal_device_exempt() from public, anon, authenticated;
+
+create or replace function public.internal_device_ok()
+returns boolean language sql stable security definer set search_path = public as $$
+  select case
+    when auth.uid() is null then true
+    when exists (select 1 from public.user_devices d where d.user_id = auth.uid()
+                  and d.device_id = public.internal_request_header('x-device-id') and d.status = 'blocked') then false
+    when public.is_super_admin() then true
+    when public.internal_device_policy() <> 'approve' then true
+    when public.internal_device_exempt() then true
+    else exists (select 1 from public.user_devices d where d.user_id = auth.uid()
+                  and d.device_id = public.internal_request_header('x-device-id') and d.status = 'trusted')
+  end
+$$;
+
+-- تعديل قائمة المستثنين لمدير النظام فقط
+create or replace function public.fn_set_device_exempt_users(p_ids uuid[])
+returns void language plpgsql security definer set search_path = public as $$
+declare v_val jsonb;
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN'; end if;
+  if cardinality(coalesce(p_ids, '{}')) > 20 then raise exception 'BROADCAST_INVALID'; end if;
+  select coalesce(jsonb_agg(distinct p.id::text), '[]'::jsonb) into v_val
+    from public.profiles p where p.id = any (coalesce(p_ids, '{}'));
+  update public.settings set value = jsonb_build_object('value', v_val), updated_at = now()
+   where key = 'security.device_exempt_users' and branch_id is null;
+  if not found then
+    insert into public.settings (key, value, branch_id) values ('security.device_exempt_users', jsonb_build_object('value', v_val), null);
+  end if;
+  perform public.internal_audit('security', 'device_exempt', 'settings', null, null,
+    jsonb_build_object('users', v_val), 'تعديل الحسابات المستثناة من اعتماد الأجهزة');
+end $$;
+revoke all on function public.fn_set_device_exempt_users(uuid[]) from public, anon;
+grant execute on function public.fn_set_device_exempt_users(uuid[]) to authenticated;
+
+-- لا يعدّل قائمة المستثنين مباشرةً في settings إلا مدير النظام (حتى من يملك صلاحية تعديل الإعدادات)
+create or replace function public.trg_settings_device_exempt_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_super_admin()
+     and (coalesce(new.key, '') = 'security.device_exempt_users' or coalesce(old.key, '') = 'security.device_exempt_users') then
+    raise exception 'FORBIDDEN';
+  end if;
+  return coalesce(new, old);
+end $$;
+revoke all on function public.trg_settings_device_exempt_guard() from public, anon, authenticated;
+drop trigger if exists device_exempt_guard on public.settings;
+create trigger device_exempt_guard before insert or update or delete on public.settings
+  for each row execute function public.trg_settings_device_exempt_guard();
+
+-- مدير النظام يعلّم طلب الحذف كمنفّذ أو مرفوض
+create or replace function public.fn_handle_account_deletion(p_id uuid, p_status text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_super_admin() then raise exception 'FORBIDDEN'; end if;
+  if p_status not in ('done', 'rejected') then raise exception 'BROADCAST_INVALID'; end if;
+  update public.account_deletion_requests set status = p_status, handled_by = auth.uid(), handled_at = now()
+   where id = p_id and status = 'pending';
+  if not found then raise exception 'NOT_FOUND'; end if;
+  perform public.internal_audit('users', 'deletion_' || p_status, 'account_deletion_requests', p_id, null, null, 'معالجة طلب حذف حساب');
+end $$;
+revoke all on function public.fn_handle_account_deletion(uuid, text) from public, anon;
+grant execute on function public.fn_handle_account_deletion(uuid, text) to authenticated;
+
+
+-- ###################### 42) 20260101004000_patch_40_return_refund_discount.sql ######################
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Patch 40 — إصلاح حساب مبلغ المرتجع
+--   الخطأ: المرتجع كان يُعيد سعر الصنف كاملاً (line_total) ويتجاهل خصم الفاتورة العام،
+--          فيُسترد للعميل أكثر مما دفع (مثال: دفع 63 من 125، وأرجع ما قيمته 52 فاسترد 52 بدل 26.208).
+--   الإصلاح:
+--     • مبلغ كل بند مرتجع = نصيبه من صافي الفاتورة: line_total/qty × الكمية × (صافي الفاتورة ÷ مجموع البنود)
+--     • مجموع المرتجعات لا يتجاوز صافي الفاتورة أبداً، وعند إرجاع آخر صنف يُسترد الباقي بالضبط (بلا فروق تقريب)
+--   المرتجعات السابقة لا تُعدَّل.
+-- ═══════════════════════════════════════════════════════════════════════════
+create or replace function public.fn_post_sales_return(p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare
+  v_inv public.sales_invoices%rowtype; v_shift public.shifts%rowtype;
+  v_ret uuid; v_ret_no text; it jsonb; ii public.sales_invoice_items%rowtype;
+  v_qty numeric; v_prev numeric; v_amt numeric; v_total numeric := 0; v_cond public.item_condition;
+  v_method uuid := nullif(p ->> 'refund_method_id', '')::uuid; v_all boolean; v_credit numeric := 0;
+  v_lines numeric; v_factor numeric; v_prev_refunds numeric; v_cap numeric; v_last_item uuid;
+begin
+  if not public.has_permission('returns','create') then raise exception 'FORBIDDEN'; end if;
+  select * into v_inv from public.sales_invoices where id = (p ->> 'invoice_id')::uuid for update;
+  if not found or v_inv.status = 'cancelled' then raise exception 'INVALID_INVOICE'; end if;
+  if not public.can_access_branch(v_inv.branch_id) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  select * into v_shift from public.shifts where user_id = auth.uid() and status = 'open';
+  if not found then raise exception 'NO_OPEN_SHIFT'; end if;
+  if jsonb_array_length(coalesce(p -> 'items', '[]'::jsonb)) = 0 then raise exception 'EMPTY_RETURN'; end if;
+
+  -- نسبة صافي الفاتورة إلى مجموع بنودها (خصم الفاتورة العام يُوزَّع على البنود بالتناسب)
+  select coalesce(sum(line_total), 0) into v_lines from public.sales_invoice_items where invoice_id = v_inv.id;
+  v_factor := case when v_lines > 0 then greatest(v_inv.total, 0) / v_lines else 0 end;
+  -- ما استُرد سابقاً من هذه الفاتورة
+  select coalesce(sum(refund_amount), 0) into v_prev_refunds
+    from public.sales_returns where invoice_id = v_inv.id and status = 'posted';
+
+  insert into public.sales_returns (invoice_id, branch_id, customer_id, shift_id, refund_method_id, reason, status, approved_by)
+  values (v_inv.id, v_inv.branch_id, v_inv.customer_id, v_shift.id, v_method, p ->> 'reason', 'posted', auth.uid())
+  returning id, return_no into v_ret, v_ret_no;
+
+  for it in select * from jsonb_array_elements(p -> 'items') loop
+    select * into ii from public.sales_invoice_items
+     where id = (it ->> 'invoice_item_id')::uuid and invoice_id = v_inv.id;
+    if not found then raise exception 'ITEM_NOT_IN_INVOICE'; end if;
+    v_qty := (it ->> 'qty')::numeric;
+    if v_qty is null or v_qty <= 0 then raise exception 'INVALID_QTY'; end if;
+
+    select coalesce(sum(sri.qty), 0) into v_prev
+      from public.sales_return_items sri join public.sales_returns sr on sr.id = sri.return_id
+     where sri.invoice_item_id = ii.id and sr.status = 'posted';
+    if v_prev + v_qty > ii.qty then raise exception 'RETURN_EXCEEDS_SOLD'; end if;
+
+    v_amt  := round(ii.line_total / ii.qty * v_qty * v_factor, 3);
+    v_cond := coalesce(nullif(it ->> 'condition', ''), 'resalable')::public.item_condition;
+
+    insert into public.sales_return_items (return_id, invoice_item_id, product_id, qty, reason, condition, refund_amount)
+    values (v_ret, ii.id, ii.product_id, v_qty, it ->> 'reason', v_cond, v_amt)
+    returning id into v_last_item;
+
+    if v_cond = 'resalable' then
+      insert into public.stock_movements (branch_id, product_id, movement_type, qty_in, unit_cost, ref_type, ref_id)
+      values (v_inv.branch_id, ii.product_id, 'sale_return', v_qty, ii.unit_cost, 'sales_returns', v_ret);
+    else
+      insert into public.damaged_items (branch_id, product_id, qty, unit_cost, reason, source_type, source_id)
+      values (v_inv.branch_id, ii.product_id, v_qty, ii.unit_cost, coalesce(it ->> 'reason', p ->> 'reason'), 'sales_return', v_ret);
+    end if;
+    v_total := v_total + v_amt;
+  end loop;
+
+  -- هل أُرجعت الفاتورة كلها الآن؟
+  select not exists (
+    select 1 from public.sales_invoice_items sii
+     where sii.invoice_id = v_inv.id
+       and sii.qty > coalesce((select sum(sri.qty)
+                                 from public.sales_return_items sri
+                                 join public.sales_returns sr on sr.id = sri.return_id
+                                where sri.invoice_item_id = sii.id and sr.status = 'posted'), 0))
+    into v_all;
+
+  -- سقف: مجموع المرتجعات = صافي الفاتورة كحد أقصى؛ وعند إرجاع الكل يُسترد الباقي بالضبط
+  v_cap := greatest(greatest(v_inv.total, 0) - v_prev_refunds, 0);
+  if (v_all or v_total > v_cap) and v_total <> v_cap then
+    if v_total > v_cap and v_total > 0 then
+      -- تخفيض متناسب لكل بنود هذا المرتجع (القيد المحاسبي يجمع مبالغ البنود)
+      update public.sales_return_items set refund_amount = round(refund_amount * v_cap / v_total, 3) where return_id = v_ret;
+    end if;
+    -- فرق التقريب (أو باقي الفاتورة عند إرجاع الكل) على آخر بند
+    update public.sales_return_items
+       set refund_amount = greatest(refund_amount + (v_cap - (select coalesce(sum(refund_amount), 0) from public.sales_return_items where return_id = v_ret)), 0)
+     where id = v_last_item;
+    v_total := v_cap;
+  end if;
+
+  if v_inv.customer_id is not null and v_inv.remaining > 0 then
+    v_credit := least(v_total, v_inv.remaining);
+    update public.sales_invoices set remaining = remaining - v_credit where id = v_inv.id;
+  end if;
+
+  update public.sales_returns set refund_amount = v_total, credit_amount = v_credit where id = v_ret;
+
+  if v_total - v_credit > 0 then
+    insert into public.cash_transactions (branch_id, shift_id, payment_method_id, tx_type, direction, amount, ref_type, ref_id)
+    values (v_inv.branch_id, v_shift.id, v_method, 'refund', 'out', v_total - v_credit, 'sales_returns', v_ret);
+  end if;
+
+  update public.sales_invoices
+     set status = (case when v_all then 'returned' else 'partially_returned' end)::public.sale_status
+   where id = v_inv.id;
+
+  return jsonb_build_object('id', v_ret, 'return_no', v_ret_no, 'refund_amount', v_total - v_credit, 'credit_amount', v_credit);
+end $function$;
+
+
+-- ###################### 43) 20260101004100_patch_41_return_vat_ratio.sql ######################
+-- Patch 41 — ضريبة المرتجع بعد إصلاح patch 40
+-- مبلغ المرتجع صار حصة البند من صافي الفاتورة (بعد خصم الفاتورة)، والضريبة كانت تُحسب بنسبة
+-- tax_amount / line_total (بسط بعد الخصم ومقام قبله) فتنقص ضريبة المرتجع في الفواتير المخصومة.
+-- المبلغ المسترد شامل للضريبة دائماً، فضريبته = المبلغ × النسبة ÷ (100 + النسبة) — صحيح بخصم أو بدونه.
+create or replace function public.internal_post_sales_return(p_ret uuid)
+returns void language plpgsql security definer set search_path = public as $function$
+declare s public.sales_returns%rowtype; v_gross numeric; v_tax numeric; v_cost numeric; v_net numeric;
+begin
+  select * into s from public.sales_returns where id = p_ret;
+  if not found or s.status <> 'posted' then return; end if;
+
+  select coalesce(sum(sri.refund_amount), 0),
+         coalesce(sum(case when coalesce(sii.tax_rate, 0) > 0
+                      then sri.refund_amount * sii.tax_rate / (100 + sii.tax_rate) else 0 end), 0),
+         coalesce(sum(case when sri.condition = 'resalable' then sri.qty * sii.unit_cost else 0 end), 0)
+    into v_gross, v_tax, v_cost
+    from public.sales_return_items sri
+    join public.sales_invoice_items sii on sii.id = sri.invoice_item_id
+   where sri.return_id = p_ret;
+  v_tax := round(v_tax, 3); v_cost := round(v_cost, 3); v_net := v_gross - v_tax;
+
+  perform public.internal_post_je('sales_returns', p_ret::text, 'return', s.return_date::date, s.branch_id,
+    'مرتجع مبيعات ' || s.return_no,
+    jsonb_build_array(
+      public.internal_line(public.internal_acc('sales_returns'), v_net, 0, s.branch_id),
+      public.internal_line(public.internal_acc('vat_output'), v_tax, 0, s.branch_id),
+      public.internal_line(public.internal_method_acc(s.refund_method_id), 0, v_gross - s.credit_amount, s.branch_id, 'رد قيمة المرتجع'),
+      public.internal_line(public.internal_acc('receivables'), 0, s.credit_amount, s.branch_id, 'خصم المرتجع من الذمة', 'customer', s.customer_id),
+      public.internal_line(public.internal_acc('inventory'), v_cost, 0, s.branch_id),
+      public.internal_line(public.internal_acc('cogs'), 0, v_cost, s.branch_id)));
+end $function$;
+
+
+-- ###################### 44) 20261220034625_patch_42a_exchange_discount_and_cap.sql ######################
+-- Patch 42/أ — الاستبدال: نصيب الصنف المرتجع من صافي الفاتورة + سقف + تقريب 3 خانات
+create or replace function public.fn_post_exchange(p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare
+  v_inv public.sales_invoices%rowtype; v_shift public.shifts%rowtype;
+  v_ex uuid; v_ex_no text; it jsonb; ii public.sales_invoice_items%rowtype;
+  v_prod public.products%rowtype; v_bal public.stock_balances%rowtype;
+  v_qty numeric; v_price numeric; v_rate numeric; v_line numeric; v_tax numeric; v_cond item_condition;
+  v_ret_total numeric := 0; v_new_total numeric := 0; v_diff numeric;
+  v_method uuid := nullif(p ->> 'settlement_method_id', '')::uuid;
+  v_incl boolean := public.internal_prices_include_tax();
+  v_lines numeric; v_factor numeric; v_prev_ret numeric; v_prev_ex numeric; v_cap numeric;
+begin
+  if not public.has_permission('exchanges','create') then raise exception 'FORBIDDEN'; end if;
+  select * into v_inv from public.sales_invoices where id = (p ->> 'invoice_id')::uuid for update;
+  if not found or v_inv.status = 'cancelled' then raise exception 'INVALID_INVOICE'; end if;
+  if not public.can_access_branch(v_inv.branch_id) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  select * into v_shift from public.shifts where user_id = auth.uid() and status = 'open';
+  if not found then raise exception 'NO_OPEN_SHIFT'; end if;
+  if jsonb_array_length(coalesce(p -> 'returned', '[]'::jsonb)) = 0
+     or jsonb_array_length(coalesce(p -> 'given', '[]'::jsonb)) = 0 then
+    raise exception 'EXCHANGE_NEEDS_BOTH_SIDES';
+  end if;
+
+  select coalesce(sum(line_total), 0) into v_lines from public.sales_invoice_items where invoice_id = v_inv.id;
+  v_factor := case when v_lines > 0 then greatest(v_inv.total, 0) / v_lines else 0 end;
+
+  insert into public.exchanges (original_invoice_id, branch_id, customer_id, shift_id, settlement_method_id, status)
+  values (v_inv.id, v_inv.branch_id, v_inv.customer_id, v_shift.id, v_method, 'posted')
+  returning id, exchange_no into v_ex, v_ex_no;
+
+  for it in select * from jsonb_array_elements(p -> 'returned') loop
+    select * into ii from public.sales_invoice_items
+     where id = (it ->> 'invoice_item_id')::uuid and invoice_id = v_inv.id;
+    if not found then raise exception 'ITEM_NOT_IN_INVOICE'; end if;
+    v_qty := (it ->> 'qty')::numeric;
+    if v_qty is null or v_qty <= 0 then raise exception 'INVALID_QTY'; end if;
+    v_cond := coalesce(nullif(it ->> 'condition', ''), 'resalable')::item_condition;
+    v_line := round(ii.line_total / ii.qty * v_qty * v_factor, 3);
+
+    insert into public.exchange_items (exchange_id, direction, product_id, qty, unit_price, condition, invoice_item_id)
+    values (v_ex, 'returned', ii.product_id, v_qty, round(ii.line_total / ii.qty * v_factor, 3), v_cond, ii.id);
+
+    if v_cond = 'resalable' then
+      insert into public.stock_movements (branch_id, product_id, movement_type, qty_in, unit_cost, ref_type, ref_id)
+      values (v_inv.branch_id, ii.product_id, 'exchange_in', v_qty, ii.unit_cost, 'exchanges', v_ex);
+    else
+      insert into public.damaged_items (branch_id, product_id, qty, unit_cost, reason, source_type, source_id)
+      values (v_inv.branch_id, ii.product_id, v_qty, ii.unit_cost, 'استبدال - تالف', 'sales_return', v_ex);
+    end if;
+    v_ret_total := v_ret_total + v_line;
+  end loop;
+
+  for it in select * from jsonb_array_elements(p -> 'given') loop
+    select * into v_prod from public.products where id = (it ->> 'product_id')::uuid and is_active;
+    if not found then raise exception 'PRODUCT_NOT_FOUND'; end if;
+    v_qty := (it ->> 'qty')::numeric;
+    if v_qty is null or v_qty <= 0 then raise exception 'INVALID_QTY'; end if;
+    v_price := coalesce((it ->> 'unit_price')::numeric, v_prod.retail_price);
+    v_rate := coalesce((select rate from public.tax_rates where id = v_prod.tax_rate_id and is_active), 0);
+
+    select * into v_bal from public.stock_balances
+     where branch_id = v_inv.branch_id and product_id = v_prod.id for update;
+    if not found or (v_bal.qty_on_hand - v_bal.qty_reserved) < v_qty then
+      raise exception 'INSUFFICIENT_STOCK: %', v_prod.name;
+    end if;
+
+    v_tax := case when v_incl then round(v_qty * v_price * v_rate / (100 + v_rate), 3) else round(v_qty * v_price * v_rate / 100, 3) end;
+    insert into public.exchange_items (exchange_id, direction, product_id, qty, unit_price, condition, tax_amount)
+    values (v_ex, 'given', v_prod.id, v_qty, v_price, 'resalable', v_tax);
+    insert into public.stock_movements (branch_id, product_id, movement_type, qty_out, unit_cost, ref_type, ref_id)
+    values (v_inv.branch_id, v_prod.id, 'exchange_out', v_qty, v_bal.avg_cost, 'exchanges', v_ex);
+
+    v_new_total := v_new_total + v_qty * v_price + case when v_incl then 0 else v_tax end;
+  end loop;
+
+  v_ret_total := round(v_ret_total, 3); v_new_total := round(v_new_total, 3);
+
+  select coalesce(sum(refund_amount), 0) into v_prev_ret
+    from public.sales_returns where invoice_id = v_inv.id and status = 'posted';
+  select coalesce(sum(returned_total), 0) into v_prev_ex
+    from public.exchanges where original_invoice_id = v_inv.id and status = 'posted' and id <> v_ex;
+  v_cap := greatest(greatest(v_inv.total, 0) - v_prev_ret - v_prev_ex, 0);
+  if v_ret_total > v_cap and v_ret_total > 0 then
+    update public.exchange_items set unit_price = round(unit_price * v_cap / v_ret_total, 3)
+     where exchange_id = v_ex and direction = 'returned';
+    v_ret_total := round(v_cap, 3);
+  end if;
+
+  v_diff := v_new_total - v_ret_total;
+  update public.exchanges set returned_total = v_ret_total, new_total = v_new_total, difference = v_diff where id = v_ex;
+
+  if v_diff > 0 then
+    insert into public.cash_transactions (branch_id, shift_id, payment_method_id, tx_type, direction, amount, ref_type, ref_id)
+    values (v_inv.branch_id, v_shift.id, v_method, 'sale', 'in', v_diff, 'exchanges', v_ex);
+  elsif v_diff < 0 then
+    insert into public.cash_transactions (branch_id, shift_id, payment_method_id, tx_type, direction, amount, ref_type, ref_id)
+    values (v_inv.branch_id, v_shift.id, v_method, 'refund', 'out', abs(v_diff), 'exchanges', v_ex);
+  end if;
+
+  update public.sales_invoices set status = 'partially_returned' where id = v_inv.id and status = 'completed';
+
+  return jsonb_build_object('id', v_ex, 'exchange_no', v_ex_no, 'returned_total', v_ret_total,
+                            'new_total', v_new_total, 'difference', v_diff);
+end $function$;
+
+create or replace function public.internal_post_exchange(p_ex uuid)
+returns void language plpgsql security definer set search_path = public as $function$
+declare
+  x public.exchanges%rowtype; v_rg numeric; v_rt numeric; v_ret_cost numeric; v_ret_tax numeric; v_ret_net numeric;
+  v_given_net numeric; v_given_tax numeric; v_given_cost numeric; v_diff numeric; v_lines jsonb; v_gt numeric;
+begin
+  select * into x from public.exchanges where id = p_ex;
+  if not found or x.status <> 'posted' then return; end if;
+
+  select coalesce(sum(ei.qty * sii.line_total / sii.qty), 0),
+         coalesce(sum(ei.qty * coalesce(sii.tax_amount, sii.line_total - (sii.qty * sii.unit_price - sii.discount)) / sii.qty), 0),
+         coalesce(sum(case when ei.condition = 'resalable' then ei.qty * sii.unit_cost else 0 end), 0)
+    into v_rg, v_rt, v_ret_cost
+    from public.exchange_items ei join public.sales_invoice_items sii on sii.id = ei.invoice_item_id
+   where ei.exchange_id = p_ex and ei.direction = 'returned';
+  v_ret_tax := case when v_rg > 0 then round(x.returned_total * v_rt / v_rg, 3) else 0 end;
+  v_ret_net := x.returned_total - v_ret_tax;
+  v_ret_cost := round(v_ret_cost, 3);
+
+  select coalesce(sum(qty * unit_price), 0), sum(tax_amount) into v_given_net, v_gt
+    from public.exchange_items where exchange_id = p_ex and direction = 'given';
+  if v_gt is not null then
+    v_given_tax := round(v_gt, 3);
+    v_given_net := x.new_total - v_given_tax;
+  else
+    v_given_net := round(v_given_net, 3);
+    v_given_tax := x.new_total - v_given_net;
+  end if;
+
+  select round(coalesce(sum(qty_out * unit_cost), 0), 3) into v_given_cost
+    from public.stock_movements where ref_type = 'exchanges' and ref_id = p_ex and movement_type = 'exchange_out';
+
+  v_diff := x.new_total - x.returned_total;
+  v_lines := jsonb_build_array(
+    public.internal_line(public.internal_acc('sales_returns'), v_ret_net, 0, x.branch_id),
+    public.internal_line(public.internal_acc('vat_output'), v_ret_tax, 0, x.branch_id),
+    public.internal_line(public.internal_acc('sales_revenue'), 0, v_given_net, x.branch_id),
+    public.internal_line(public.internal_acc('vat_output'), 0, v_given_tax, x.branch_id),
+    public.internal_line(public.internal_method_acc(x.settlement_method_id), greatest(v_diff, 0), greatest(-v_diff, 0), x.branch_id, 'تسوية فرق الاستبدال'),
+    public.internal_line(public.internal_acc('inventory'), v_ret_cost, 0, x.branch_id),
+    public.internal_line(public.internal_acc('cogs'), 0, v_ret_cost, x.branch_id),
+    public.internal_line(public.internal_acc('cogs'), v_given_cost, 0, x.branch_id),
+    public.internal_line(public.internal_acc('inventory'), 0, v_given_cost, x.branch_id));
+
+  perform public.internal_post_je('exchanges', p_ex::text, 'exchange', x.created_at::date, x.branch_id,
+                                  'استبدال ' || x.exchange_no, v_lines);
+end $function$;
+
+
+-- ###################### 45) 20261220034705_patch_42b_purchase_return_valuation.sql ######################
+-- Patch 42/ب — مرتجع المشتريات
+--   1) إخراج المخزون بتكلفة الطبقة الصافية (بدون ضريبة) بدل السعر الشامل للضريبة
+--   2) مبلغ المرتجع للمورد = نصيب البند من صافي الفاتورة (يراعي خصم الفاتورة ومصاريفها)
+--   3) إنقاص المتبقي على فاتورة المورد حتى لا تُدفع مرة أخرى
+create or replace function public.fn_post_purchase_return(p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare
+  v_inv public.purchase_invoices%rowtype; v_ret uuid; v_no text; it jsonb;
+  v_pi public.purchase_invoice_items%rowtype; v_qty numeric; v_prev numeric;
+  v_net_cost numeric; v_credit numeric; v_total numeric := 0; v_layer uuid;
+  v_lines numeric; v_factor numeric; v_new_rem numeric;
+begin
+  if not public.has_permission('purchases','update') then raise exception 'FORBIDDEN'; end if;
+  select * into v_inv from public.purchase_invoices where id = (p ->> 'invoice_id')::uuid for update;
+  if not found or v_inv.status <> 'posted' then raise exception 'INVALID_INVOICE'; end if;
+  if not public.can_access_branch(v_inv.branch_id) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  if jsonb_array_length(coalesce(p -> 'items', '[]'::jsonb)) = 0 then raise exception 'EMPTY_RETURN'; end if;
+
+  -- نسبة صافي الفاتورة إلى مجموع بنودها (خصم الفاتورة ومصاريفها الإضافية موزَّعة بالتناسب)
+  select coalesce(sum(line_total), 0) into v_lines from public.purchase_invoice_items where invoice_id = v_inv.id;
+  v_factor := case when v_lines > 0 then greatest(v_inv.total, 0) / v_lines else 1 end;
+
+  insert into public.purchase_returns (invoice_id, supplier_id, branch_id, reason, status)
+  values (v_inv.id, v_inv.supplier_id, v_inv.branch_id, p ->> 'reason', 'posted')
+  returning id, return_no into v_ret, v_no;
+
+  for it in select * from jsonb_array_elements(p -> 'items') loop
+    select * into v_pi from public.purchase_invoice_items
+     where invoice_id = v_inv.id and product_id = (it ->> 'product_id')::uuid;
+    if not found then raise exception 'ITEM_NOT_IN_INVOICE'; end if;
+    v_qty := (it ->> 'qty')::numeric;
+    if v_qty is null or v_qty <= 0 then raise exception 'INVALID_QTY'; end if;
+
+    select coalesce(sum(pri.qty), 0) into v_prev
+      from public.purchase_return_items pri join public.purchase_returns pr on pr.id = pri.return_id
+     where pr.invoice_id = v_inv.id and pri.product_id = v_pi.product_id and pr.status = 'posted';
+    if v_prev + v_qty > v_pi.qty then raise exception 'RETURN_EXCEEDS_SOLD'; end if;
+
+    -- تكلفة الطبقة: صافي بدون ضريبة وبعد خصم البند (نفس ما دخل به المخزون)
+    v_net_cost := round((v_pi.qty * v_pi.unit_cost - v_pi.discount) / v_pi.qty, 3);
+    -- ما يُخصم من حساب المورد: شامل الضريبة ومضروب بمعامل الفاتورة
+    v_credit := round(v_pi.line_total / v_pi.qty * v_qty * v_factor, 3);
+
+    insert into public.purchase_return_items (return_id, product_id, qty, unit_cost, line_total)
+    values (v_ret, v_pi.product_id, v_qty, v_net_cost, v_credit);
+
+    v_layer := null;
+    select id into v_layer from public.stock_layers
+     where branch_id = v_inv.branch_id and product_id = v_pi.product_id
+       and purchase_price = v_net_cost
+       and (qty_on_hand - qty_reserved) >= v_qty
+     limit 1;
+    insert into public.stock_movements (branch_id, product_id, movement_type, qty_out, unit_cost, layer_id, ref_type, ref_id)
+    values (v_inv.branch_id, v_pi.product_id, 'purchase_return', v_qty, v_net_cost, v_layer, 'purchase_returns', v_ret);
+    v_total := v_total + v_credit;
+  end loop;
+
+  v_total := round(v_total, 3);
+  update public.purchase_returns set total = v_total where id = v_ret;
+
+  -- إنقاص المتبقي على فاتورة المورد
+  v_new_rem := greatest(coalesce(v_inv.remaining, 0) - v_total, 0);
+  update public.purchase_invoices
+     set remaining = v_new_rem,
+         remaining_fc = case when remaining_fc is not null and coalesce(exchange_rate, 0) > 0
+                             then greatest(remaining_fc - round(v_total / exchange_rate, 3), 0)
+                             else remaining_fc end,
+         payment_status = (case when v_new_rem <= 0.0005 then 'paid'
+                                when coalesce(paid_amount, 0) > 0 then 'partial'
+                                else 'unpaid' end)::public.pay_status
+   where id = v_inv.id;
+
+  return jsonb_build_object('id', v_ret, 'return_no', v_no, 'total', v_total);
+end $function$;
+
+
+-- ###################### 46) 20261220034743_patch_42c_stock_adjustment_account_guard.sql ######################
+-- Patch 42/ج — تقييد الحساب المقابل في تسوية المخزون
+--   كان يقبل أي حساب: حساب المخزون نفسه (فلا يتغير شيء في الدفاتر) أو العملاء/الموردين (بلا طرف)
+create or replace function public.internal_adjustment_account_ok(p_acc uuid)
+returns boolean language plpgsql stable security definer set search_path = public as $function$
+declare k text; v uuid;
+begin
+  if p_acc is null then return false; end if;
+  if exists (select 1 from public.accounts where id = p_acc and (is_group or not is_active)) then return false; end if;
+  -- حسابات لا يجوز أن تكون الطرف المقابل لتسوية المخزون
+  foreach k in array array['inventory','receivables','payables','cheques_receivable','cheques_payable',
+                           'vat_input','vat_output','vat_payable','inventory_transit','cash_default'] loop
+    begin
+      select account_id into v from public.account_mappings where key = k;
+      if v is not null and v = p_acc then return false; end if;
+    exception when others then null;
+    end;
+  end loop;
+  return true;
+end $function$;
+
+create or replace function public.fn_post_stock_adjustment(p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare
+  v__sod jsonb;
+  v_branch uuid := nullif(p ->> 'branch_id', '')::uuid; v_kind text := p ->> 'kind';
+  v_date date := coalesce(nullif(p ->> 'adj_date', '')::date, current_date);
+  v_acc uuid := nullif(p ->> 'account_id', '')::uuid;
+  v_id uuid; v_no text; it jsonb; v_qty numeric; v_cost numeric; v_avg numeric; v_total numeric := 0; v_val numeric;
+begin
+  if not public.has_permission('stock_adjustments', 'create') then raise exception 'FORBIDDEN'; end if;
+  v__sod := public.internal_sod_gate('stock_adjustment', 'fn_post_stock_adjustment', p, v_branch);
+  if v__sod is not null then return v__sod; end if;
+  if v_branch is null or not public.can_access_branch(v_branch) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  if v_kind not in ('opening','increase','decrease') then raise exception 'INVALID_KIND'; end if;
+  if jsonb_array_length(coalesce(p -> 'items', '[]'::jsonb)) = 0 then raise exception 'NO_ITEMS'; end if;
+  perform public.internal_assert_open(v_date);
+  if v_kind <> 'opening' then
+    v_acc := coalesce(v_acc, public.internal_acc('stock_adjustment'));
+    if exists (select 1 from public.accounts where id = v_acc and is_group) then raise exception 'ACCOUNT_IS_GROUP'; end if;
+    if not public.internal_adjustment_account_ok(v_acc) then raise exception 'INVALID_ADJUSTMENT_ACCOUNT'; end if;
+  else
+    v_acc := public.internal_acc('opening_equity');
+  end if;
+
+  v_no := public.internal_next_doc_no('adjust', v_branch);
+  insert into public.stock_adjustments (adj_no, branch_id, adj_date, kind, reason, account_id)
+  values (v_no, v_branch, v_date, v_kind, nullif(p ->> 'reason', ''), v_acc) returning id into v_id;
+
+  for it in select * from jsonb_array_elements(p -> 'items') loop
+    v_qty := coalesce((it ->> 'qty')::numeric, 0);
+    if v_qty <= 0 then raise exception 'INVALID_QTY'; end if;
+    if not exists (select 1 from public.products where id = (it ->> 'product_id')::uuid) then raise exception 'PRODUCT_NOT_FOUND'; end if;
+    select avg_cost into v_avg from public.stock_balances where branch_id = v_branch and product_id = (it ->> 'product_id')::uuid;
+    if v_kind = 'decrease' then
+      v_cost := public.internal_lot_cost(v_branch, (it ->> 'product_id')::uuid, v_qty, coalesce(v_avg, 0));
+    else
+      v_cost := coalesce(nullif(it ->> 'unit_cost', '')::numeric, v_avg,
+                         (select cost_price from public.products where id = (it ->> 'product_id')::uuid), 0);
+      if v_cost < 0 then raise exception 'INVALID_COST'; end if;
+    end if;
+    v_val := round(v_qty * v_cost, 3);
+    insert into public.stock_adjustment_items (adjustment_id, product_id, qty, unit_cost, line_value)
+    values (v_id, (it ->> 'product_id')::uuid, v_qty, v_cost, v_val);
+    insert into public.stock_movements (branch_id, product_id, movement_type, qty_in, qty_out, unit_cost, ref_type, ref_id, note)
+    values (v_branch, (it ->> 'product_id')::uuid,
+            (case when v_kind = 'opening' then 'opening' else 'adjustment' end)::public.movement_type,
+            case when v_kind = 'decrease' then 0 else v_qty end, case when v_kind = 'decrease' then v_qty else 0 end,
+            v_cost, 'stock_adjustments', v_id, coalesce(nullif(p ->> 'reason', ''), v_no));
+    v_total := v_total + v_val;
+  end loop;
+
+  update public.stock_adjustments set total_value = v_total where id = v_id;
+
+  if v_kind <> 'opening' then
+    perform public.internal_post_je('stock_adjustments', v_id::text, 'post', v_date, v_branch,
+      case v_kind when 'increase' then 'تسوية مخزون بالزيادة ' else 'تسوية مخزون بالعجز ' end || v_no || coalesce(' — ' || nullif(p ->> 'reason', ''), ''),
+      case v_kind when 'increase' then jsonb_build_array(
+          public.internal_line(public.internal_acc('inventory'), v_total, 0, v_branch),
+          public.internal_line(v_acc, 0, v_total, v_branch))
+        else jsonb_build_array(
+          public.internal_line(v_acc, v_total, 0, v_branch),
+          public.internal_line(public.internal_acc('inventory'), 0, v_total, v_branch)) end);
+  end if;
+  return jsonb_build_object('id', v_id, 'adj_no', v_no, 'total', v_total);
+end $function$;
+
+
+-- ###################### 47) 20261220034851_patch_42d_payment_allocations.sql ######################
+-- Patch 42/د — تخصيص السندات والشيكات على الفواتير
+--   كان السند غير المخصص لا يُنقص المتبقي على أي فاتورة، فيظهر العميل/المورد مديناً بمبلغ دفعه فعلاً
+create table if not exists public.payment_allocations (
+  id uuid primary key default gen_random_uuid(),
+  source_table text not null,
+  source_id uuid not null,
+  doc_table text not null,
+  doc_id uuid not null,
+  amount numeric(18,3) not null check (amount > 0),
+  is_auto boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists payment_allocations_source_idx on public.payment_allocations (source_table, source_id);
+create index if not exists payment_allocations_doc_idx on public.payment_allocations (doc_table, doc_id);
+alter table public.payment_allocations enable row level security;
+drop policy if exists sel on public.payment_allocations;
+create policy sel on public.payment_allocations for select to authenticated
+  using ((select public.has_permission('customers','view')) or (select public.has_permission('suppliers','view'))
+         or (select public.has_permission('accounting','view')));
+
+-- توزيع مبلغ على فواتير العميل من الأقدم للأحدث
+create or replace function public.internal_allocate_customer(p_customer uuid, p_amount numeric,
+                                                             p_src_table text, p_src_id uuid)
+returns numeric language plpgsql security definer set search_path = public as $function$
+declare r record; v_left numeric := round(coalesce(p_amount, 0), 3); v_take numeric;
+begin
+  if p_customer is null or v_left <= 0 then return 0; end if;
+  for r in select id, remaining from public.sales_invoices
+            where customer_id = p_customer and status <> 'cancelled' and coalesce(remaining, 0) > 0
+            order by invoice_date, invoice_no
+            for update
+  loop
+    exit when v_left <= 0.0005;
+    v_take := round(least(v_left, r.remaining), 3);
+    if v_take <= 0 then continue; end if;
+    update public.sales_invoices
+       set paid_amount = coalesce(paid_amount, 0) + v_take,
+           remaining = greatest(coalesce(remaining, 0) - v_take, 0)
+     where id = r.id;
+    insert into public.payment_allocations (source_table, source_id, doc_table, doc_id, amount)
+    values (p_src_table, p_src_id, 'sales_invoices', r.id, v_take);
+    v_left := v_left - v_take;
+  end loop;
+  return round(coalesce(p_amount, 0) - v_left, 3);
+end $function$;
+
+-- توزيع مبلغ على فواتير المورد من الأقدم للأحدث (بالعملة الأساسية فقط)
+create or replace function public.internal_allocate_supplier(p_supplier uuid, p_amount numeric,
+                                                             p_src_table text, p_src_id uuid)
+returns numeric language plpgsql security definer set search_path = public as $function$
+declare r record; v_left numeric := round(coalesce(p_amount, 0), 3); v_take numeric;
+        v_base text := public.internal_base_currency();
+begin
+  if p_supplier is null or v_left <= 0 then return 0; end if;
+  for r in select id, remaining, paid_amount from public.purchase_invoices
+            where supplier_id = p_supplier and status = 'posted' and coalesce(remaining, 0) > 0
+              and coalesce(currency_code, v_base) = v_base
+            order by invoice_date, invoice_no
+            for update
+  loop
+    exit when v_left <= 0.0005;
+    v_take := round(least(v_left, r.remaining), 3);
+    if v_take <= 0 then continue; end if;
+    update public.purchase_invoices
+       set paid_amount = coalesce(paid_amount, 0) + v_take,
+           remaining = greatest(coalesce(remaining, 0) - v_take, 0),
+           payment_status = (case when coalesce(remaining, 0) - v_take <= 0.0005 then 'paid' else 'partial' end)::public.pay_status
+     where id = r.id;
+    insert into public.payment_allocations (source_table, source_id, doc_table, doc_id, amount)
+    values (p_src_table, p_src_id, 'purchase_invoices', r.id, v_take);
+    v_left := v_left - v_take;
+  end loop;
+  return round(coalesce(p_amount, 0) - v_left, 3);
+end $function$;
+
+-- سند قبض من عميل: إن لم تُحدَّد فاتورة، يوزَّع تلقائياً من الأقدم
+create or replace function public.trg_customer_payment_apply()
+returns trigger language plpgsql security definer set search_path = public as $function$
+declare v_inv public.sales_invoices%rowtype;
+begin
+  if new.invoice_id is not null then
+    select * into v_inv from public.sales_invoices where id = new.invoice_id for update;
+    if not found or v_inv.status = 'cancelled' then raise exception 'INVALID_INVOICE'; end if;
+    if new.amount > v_inv.remaining then raise exception 'PAYMENT_EXCEEDS_REMAINING'; end if;
+    update public.sales_invoices
+       set paid_amount = paid_amount + new.amount,
+           remaining = remaining - new.amount
+     where id = new.invoice_id;
+    insert into public.payment_allocations (source_table, source_id, doc_table, doc_id, amount, is_auto)
+    values ('customer_payments', new.id, 'sales_invoices', new.invoice_id, new.amount, false);
+  else
+    perform public.internal_allocate_customer(new.customer_id, new.amount, 'customer_payments', new.id);
+  end if;
+  insert into public.cash_transactions (branch_id, shift_id, payment_method_id, tx_type, direction, amount, ref_type, ref_id)
+  values (new.branch_id, new.shift_id, new.payment_method_id, 'collection', 'in', new.amount, 'customer_payments', new.id);
+  return new;
+end $function$;
+
+-- سند صرف لمورد: إن لم تُحدَّد فاتورة ولا مطالبة، يوزَّع تلقائياً من الأقدم
+create or replace function public.trg_supplier_payment_autoalloc()
+returns trigger language plpgsql security definer set search_path = public as $function$
+begin
+  if new.invoice_id is null and new.bill_id is null then
+    perform public.internal_allocate_supplier(new.supplier_id, new.amount, 'supplier_payments', new.id);
+  elsif new.invoice_id is not null then
+    insert into public.payment_allocations (source_table, source_id, doc_table, doc_id, amount, is_auto)
+    values ('supplier_payments', new.id, 'purchase_invoices', new.invoice_id, new.amount, false);
+  else
+    insert into public.payment_allocations (source_table, source_id, doc_table, doc_id, amount, is_auto)
+    values ('supplier_payments', new.id, 'supplier_bills', new.bill_id, new.amount, false);
+  end if;
+  return new;
+end $function$;
+
+drop trigger if exists auto_allocate on public.supplier_payments;
+create trigger auto_allocate after insert on public.supplier_payments
+for each row execute function public.trg_supplier_payment_autoalloc();
+
+
+-- ###################### 48) 20261220035009_patch_42e_shift_difference_cash_movement.sql ######################
+-- Patch 42/هـ — فرق إغلاق الوردية يُسجَّل في حركات الصندوق أيضاً، لا في الدفاتر وحدها
+--   وطريقة الدفع الافتراضية تُملأ تلقائياً لأي حركة نقدية بلا طريقة
+create or replace function public.internal_default_cash_method()
+returns uuid language sql stable security definer set search_path = public as $function$
+  select id from public.payment_methods
+   where is_cash and is_active and coalesce(currency_code, public.internal_base_currency()) = public.internal_base_currency()
+   order by created_at
+   limit 1
+$function$;
+
+create or replace function public.internal_post_shift_difference(p_shift uuid)
+returns void language plpgsql security definer set search_path = public as $function$
+declare s public.shifts%rowtype; v_d numeric; v_method uuid;
+begin
+  select * into s from public.shifts where id = p_shift;
+  if not found or s.status <> 'closed' or coalesce(s.difference, 0) = 0 then return; end if;
+  v_d := s.difference;   -- موجب = زيادة في الصندوق، سالب = عجز
+  perform public.internal_post_je('shifts', p_shift::text, 'close', coalesce(s.closed_at::date, current_date), s.branch_id,
+    case when v_d > 0 then 'زيادة صندوق وردية' else 'عجز صندوق وردية' end,
+    jsonb_build_array(
+      public.internal_line(public.internal_acc('cash_default'), greatest(v_d, 0), greatest(-v_d, 0), s.branch_id),
+      public.internal_line(public.internal_acc('cash_difference'), greatest(-v_d, 0), greatest(v_d, 0), s.branch_id)));
+
+  -- حركة نقدية مقابلة حتى يتطابق رصيد الصندوق في الدفاتر مع حركات الصندوق
+  v_method := public.internal_default_cash_method();
+  if v_method is not null and not exists (
+       select 1 from public.cash_transactions where ref_type = 'shifts' and ref_id = p_shift and tx_type = 'settlement') then
+    insert into public.cash_transactions (branch_id, shift_id, payment_method_id, tx_type, direction, amount, ref_type, ref_id)
+    values (s.branch_id, s.id, v_method, 'settlement',
+            (case when v_d > 0 then 'in' else 'out' end)::public.flow_direction, abs(v_d), 'shifts', p_shift);
+  end if;
+end $function$;
+
+-- أي حركة نقدية بلا طريقة دفع تأخذ الطريقة النقدية الافتراضية
+create or replace function public.trg_cash_tx_default_method()
+returns trigger language plpgsql security definer set search_path = public as $function$
+begin
+  if new.payment_method_id is null then
+    new.payment_method_id := public.internal_default_cash_method();
+  end if;
+  return new;
+end $function$;
+
+drop trigger if exists default_method on public.cash_transactions;
+create trigger default_method before insert on public.cash_transactions
+for each row execute function public.trg_cash_tx_default_method();
+
+-- توحيد التقريب على 3 خانات في الشيكات (كان يقرّب لخانتين فيظهر 10.125 كـ 10.130)
+create or replace function public.fn_register_cheque(p jsonb)
+returns uuid language plpgsql security definer set search_path = public as $function$
+declare
+  v_dir text := p ->> 'direction'; v_party text := p ->> 'party_type';
+  v_branch uuid := nullif(p ->> 'branch_id', '')::uuid;
+  v_amount numeric := round(coalesce((p ->> 'amount')::numeric, 0), 3);
+  v_date date := coalesce(nullif(p ->> 'cheque_date', '')::date, current_date);
+  v_cust uuid := nullif(p ->> 'customer_id', '')::uuid; v_sup uuid := nullif(p ->> 'supplier_id', '')::uuid;
+  v_counter uuid := nullif(p ->> 'counter_account_id', '')::uuid; v_cc uuid := nullif(p ->> 'cost_center_id', '')::uuid;
+  v_id uuid; v_party_line jsonb; v_no text := nullif(trim(p ->> 'cheque_no'), '');
+begin
+  if not public.has_permission('cheques', 'create') then raise exception 'FORBIDDEN'; end if;
+  if v_dir not in ('in','out') then raise exception 'INVALID_DIRECTION'; end if;
+  if v_branch is null or not public.can_access_branch(v_branch) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  if v_amount <= 0 then raise exception 'INVALID_AMOUNT'; end if;
+  if v_no is null or nullif(p ->> 'due_date', '') is null then raise exception 'CHEQUE_DATA_REQUIRED'; end if;
+  if (v_dir = 'in' and v_party not in ('customer','account')) or (v_dir = 'out' and v_party not in ('supplier','account')) then
+    raise exception 'INVALID_PARTY';
+  end if;
+  if (v_party = 'customer' and v_cust is null) or (v_party = 'supplier' and v_sup is null) or (v_party = 'account' and v_counter is null) then
+    raise exception 'PARTY_REQUIRED';
+  end if;
+  perform public.internal_assert_open(v_date);
+
+  insert into public.cheques (cheque_no, direction, bank_name, cheque_date, due_date, amount, branch_id, party_type,
+                              customer_id, supplier_id, counter_account_id, cost_center_id, note, payee_name)
+  values (v_no, v_dir, nullif(p ->> 'bank_name', ''), v_date, (p ->> 'due_date')::date, v_amount, v_branch, v_party,
+          case when v_party = 'customer' then v_cust end, case when v_party = 'supplier' then v_sup end,
+          case when v_party = 'account' then v_counter end, v_cc, nullif(p ->> 'note', ''), nullif(trim(p ->> 'payee_name'), ''))
+  returning id into v_id;
+
+  v_party_line := case v_party
+    when 'customer' then public.internal_line(public.internal_acc('receivables'), 0, v_amount, v_branch, 'شيك ' || v_no, 'customer', v_cust)
+    when 'supplier' then public.internal_line(public.internal_acc('payables'), v_amount, 0, v_branch, 'شيك ' || v_no, 'supplier', v_sup)
+    else public.internal_line_cc(v_counter, case when v_dir = 'out' then v_amount else 0 end,
+                                 case when v_dir = 'in' then v_amount else 0 end, v_branch, 'شيك ' || v_no, null, null, v_cc) end;
+  perform public.internal_post_je('cheques', v_id::text, 'register', v_date, v_branch,
+    case v_dir when 'in' then 'شيك وارد ' else 'شيك صادر ' end || v_no,
+    jsonb_build_array(
+      case v_dir when 'in' then public.internal_line(public.internal_acc('cheques_receivable'), v_amount, 0, v_branch, 'شيك ' || v_no)
+                 else public.internal_line(public.internal_acc('cheques_payable'), 0, v_amount, v_branch, 'شيك ' || v_no) end,
+      v_party_line));
+
+  -- الشيك يُنقص مديونية الطرف، فيُخصم من فواتيره من الأقدم للأحدث
+  if v_party = 'customer' then
+    perform public.internal_allocate_customer(v_cust, v_amount, 'cheques', v_id);
+  elsif v_party = 'supplier' then
+    perform public.internal_allocate_supplier(v_sup, v_amount, 'cheques', v_id);
+  end if;
+  return v_id;
+end $function$;
+
+
+-- ###################### 49) 20261220035044_patch_42f_sale_tax_follows_invoice_discount.sql ######################
+-- Patch 42/و — خصم الفاتورة العام يُقلّص وعاء الضريبة أيضاً
+--   كان التقليص يُطبَّق على الأسعار الشاملة للضريبة فقط؛ فلو صارت الأسعار غير شاملة
+--   تبقى الضريبة محسوبة قبل الخصم فتزيد عن المستحق.
+do $do$
+declare v_def text; v_old text; v_new text; v_out text;
+begin
+  select pg_get_functiondef(p.oid) into v_def
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'fn_create_sale';
+  if v_def is null then raise exception 'fn_create_sale not found'; end if;
+
+  v_old := $old$  v_discount := v_discount + v_header_disc;
+  v_total := case when v_incl then v_gross - v_discount else v_gross - v_discount + v_taxtotal end;
+  if v_total < 0 then raise exception 'INVALID_TOTAL'; end if;
+  if v_incl and v_header_disc > 0 and v_gross - v_linedisc > 0 then
+    v_factor := v_total / (v_gross - v_linedisc);
+    v_taxtotal := round(v_taxtotal * v_factor, 3);
+    update public.sales_invoice_items set tax_amount = round(tax_amount * v_factor, 3) where invoice_id = v_inv;
+  end if;
+  v_subtotal := case when v_incl then v_gross - v_taxtotal else v_gross end;$old$;
+
+  v_new := $new$  v_discount := v_discount + v_header_disc;
+  -- خصم الفاتورة العام يُقلّص وعاء الضريبة أيضاً
+  if v_header_disc > 0 and v_gross - v_linedisc > 0 then
+    v_factor := (v_gross - v_discount) / (v_gross - v_linedisc);
+    if v_factor < 0 then v_factor := 0; end if;
+    v_taxtotal := round(v_taxtotal * v_factor, 3);
+    update public.sales_invoice_items
+       set tax_amount = round(tax_amount * v_factor, 3),
+           line_total = case when v_incl then line_total
+                             else round(qty * unit_price - discount, 3) + round(tax_amount * v_factor, 3) end
+     where invoice_id = v_inv;
+  end if;
+  v_total := case when v_incl then v_gross - v_discount else v_gross - v_discount + v_taxtotal end;
+  if v_total < 0 then raise exception 'INVALID_TOTAL'; end if;
+  v_subtotal := case when v_incl then v_gross - v_taxtotal else v_gross end;$new$;
+
+  if position(v_old in v_def) = 0 then raise exception 'PATCH_ANCHOR_NOT_FOUND'; end if;
+  v_out := replace(v_def, v_old, v_new);
+  execute v_out;
+end $do$;
+
+
+-- ###################### 50) 20261220035238_patch_43_nightly_integrity_check.sql ######################
+-- Patch 43 — فحص سلامة الحسابات (يدوي + ليلي تلقائي)
+create table if not exists public.integrity_runs (
+  id uuid primary key default gen_random_uuid(),
+  ran_at timestamptz not null default now(),
+  failed_count int not null default 0,
+  report jsonb not null default '[]'::jsonb
+);
+alter table public.integrity_runs enable row level security;
+drop policy if exists sel on public.integrity_runs;
+create policy sel on public.integrity_runs for select to authenticated
+  using ((select public.has_permission('accounting','view')));
+
+create or replace function public.fn_integrity_check()
+returns table(code text, label text, ok boolean, diff numeric, detail text)
+language plpgsql stable security definer set search_path = public as $function$
+declare v_acc_recv uuid; v_acc_pay uuid; v_acc_inv uuid;
+begin
+  select account_id into v_acc_recv from public.account_mappings where key = 'receivables';
+  select account_id into v_acc_pay  from public.account_mappings where key = 'payables';
+  select account_id into v_acc_inv  from public.account_mappings where key = 'inventory';
+
+  -- 1) توازن كل قيد على حدة
+  return query
+  select 'unbalanced_entries', 'قيود غير متوازنة', count(*) = 0, coalesce(max(abs(d - c)), 0),
+         coalesce(string_agg(entry_no, ', ' order by entry_no), '')
+    from (select je.entry_no, sum(jl.debit) d, sum(jl.credit) c
+            from public.journal_entries je join public.journal_lines jl on jl.entry_id = je.id
+           where je.status = 'posted'
+           group by je.id, je.entry_no
+          having abs(sum(jl.debit) - sum(jl.credit)) > 0.0005) t;
+
+  -- 2) ميزان المراجعة
+  return query
+  select 'trial_balance', 'ميزان المراجعة', abs(coalesce(sum(jl.debit - jl.credit), 0)) <= 0.0005,
+         round(coalesce(sum(jl.debit - jl.credit), 0), 3), ''
+    from public.journal_lines jl join public.journal_entries je on je.id = jl.entry_id
+   where je.status = 'posted';
+
+  -- 3) مستندات بلا قيد
+  return query
+  select 'missing_je', 'مستندات بلا قيد محاسبي', count(*) = 0, count(*)::numeric,
+         coalesce(string_agg(src || ':' || doc, ', ' order by src, doc), '')
+    from (
+      select 'sales_invoices' src, i.invoice_no doc from public.sales_invoices i
+       where i.status <> 'cancelled' and not exists (
+         select 1 from public.journal_entries je where je.source_type = 'sales_invoices' and je.source_id = i.id::text and je.status = 'posted')
+      union all
+      select 'purchase_invoices', i.invoice_no from public.purchase_invoices i
+       where i.status = 'posted' and not exists (
+         select 1 from public.journal_entries je where je.source_type = 'purchase_invoices' and je.source_id = i.id::text and je.status = 'posted')
+      union all
+      select 'sales_returns', r.return_no from public.sales_returns r
+       where r.status = 'posted' and not exists (
+         select 1 from public.journal_entries je where je.source_type = 'sales_returns' and je.source_id = r.id::text and je.status = 'posted')
+      union all
+      select 'purchase_returns', r.return_no from public.purchase_returns r
+       where r.status = 'posted' and not exists (
+         select 1 from public.journal_entries je where je.source_type = 'purchase_returns' and je.source_id = r.id::text and je.status = 'posted')
+    ) t;
+
+  -- 4) قيود مكرَّرة لنفس المستند
+  return query
+  select 'duplicate_je', 'قيود مكرَّرة لنفس المستند', count(*) = 0, count(*)::numeric,
+         coalesce(string_agg(source_type || ':' || source_id, ', '), '')
+    from (select je.source_type, je.source_id
+            from public.journal_entries je
+           where je.status = 'posted' and je.reversal_of is null and je.source_id is not null
+           group by je.source_type, je.source_id, je.source_event
+          having count(*) > 1) t;
+
+  -- 5) حساب الفاتورة داخلياً: الصافي + الضريبة − الخصم = الإجمالي
+  return query
+  select 'invoice_math', 'حساب إجمالي فواتير البيع', count(*) = 0, coalesce(max(abs(g)), 0),
+         coalesce(string_agg(invoice_no, ', ' order by invoice_no), '')
+    from (select i.invoice_no, coalesce(i.subtotal,0) + coalesce(i.tax_amount,0) - coalesce(i.discount,0) - coalesce(i.total,0) g
+            from public.sales_invoices i where i.status <> 'cancelled') t
+   where abs(g) > 0.005;
+
+  -- 6) المدفوع + المتبقي = الإجمالي في فواتير البيع
+  return query
+  select 'invoice_settlement', 'المدفوع والمتبقي في فواتير البيع', count(*) = 0, coalesce(max(abs(g)), 0),
+         coalesce(string_agg(invoice_no, ', ' order by invoice_no), '')
+    from (select i.invoice_no, coalesce(i.paid_amount,0) - coalesce(i.change_amount,0) + coalesce(i.remaining,0) - coalesce(i.total,0) g
+            from public.sales_invoices i where i.status <> 'cancelled') t
+   where abs(g) > 0.005;
+
+  -- 7) المرتجعات لا تتجاوز صافي الفاتورة
+  return query
+  select 'returns_cap', 'مرتجعات تتجاوز صافي الفاتورة', count(*) = 0, coalesce(max(g), 0),
+         coalesce(string_agg(invoice_no, ', ' order by invoice_no), '')
+    from (select i.invoice_no,
+                 coalesce((select sum(r.refund_amount) from public.sales_returns r where r.invoice_id = i.id and r.status='posted'),0)
+               + coalesce((select sum(e.returned_total) from public.exchanges e where e.original_invoice_id = i.id and e.status='posted'),0)
+               - greatest(coalesce(i.total,0), 0) g
+            from public.sales_invoices i where i.status <> 'cancelled') t
+   where g > 0.005;
+
+  -- 8) المدفوع + المتبقي + المرتجع = الإجمالي في فواتير الشراء
+  return query
+  select 'purchase_settlement', 'المدفوع والمتبقي في فواتير الشراء', count(*) = 0, coalesce(max(abs(g)), 0),
+         coalesce(string_agg(invoice_no, ', ' order by invoice_no), '')
+    from (select i.invoice_no,
+                 coalesce(i.paid_amount,0) + coalesce(i.remaining,0)
+               + coalesce((select sum(r.total) from public.purchase_returns r where r.invoice_id = i.id and r.status='posted'),0)
+               - coalesce(i.total,0) g
+            from public.purchase_invoices i where i.status = 'posted') t
+   where abs(g) > 0.005;
+
+  -- 9) أرصدة المخزون = مجموع الحركات
+  return query
+  select 'stock_vs_movements', 'أرصدة المخزون مقابل الحركات', count(*) = 0, coalesce(max(abs(g)), 0), count(*)::text || ' صنف/مخزن'
+    from (select sb.branch_id, sb.product_id,
+                 coalesce(sb.qty_on_hand,0) - coalesce((select sum(coalesce(m.qty_in,0) - coalesce(m.qty_out,0))
+                                                          from public.stock_movements m
+                                                         where m.branch_id = sb.branch_id and m.product_id = sb.product_id), 0) g
+            from public.stock_balances sb) t
+   where abs(g) > 0.0005;
+
+  -- 10) أرصدة المخزون = مجموع الطبقات
+  return query
+  select 'stock_vs_layers', 'أرصدة المخزون مقابل الطبقات', count(*) = 0, coalesce(max(abs(g)), 0), count(*)::text || ' صنف/مخزن'
+    from (select sb.branch_id, sb.product_id,
+                 coalesce(sb.qty_on_hand,0) - coalesce((select sum(coalesce(l.qty_on_hand,0))
+                                                          from public.stock_layers l
+                                                         where l.branch_id = sb.branch_id and l.product_id = sb.product_id), 0) g
+            from public.stock_balances sb) t
+   where abs(g) > 0.0005;
+
+  -- 11) كميات سالبة
+  return query
+  select 'negative_stock', 'كميات مخزون سالبة', count(*) = 0, coalesce(min(qty_on_hand), 0), count(*)::text || ' صنف/مخزن'
+    from public.stock_balances where coalesce(qty_on_hand, 0) < 0;
+
+  -- 12) رصيد العملاء في الدفاتر مقابل متبقي الفواتير
+  return query
+  select 'receivables_vs_invoices', 'ذمم العملاء: الدفاتر مقابل الفواتير',
+         abs(coalesce(gl, 0) - coalesce(inv, 0)) <= 0.005, round(coalesce(gl, 0) - coalesce(inv, 0), 3), ''
+    from (select (select coalesce(sum(jl.debit - jl.credit), 0) from public.journal_lines jl
+                   join public.journal_entries je on je.id = jl.entry_id
+                  where je.status = 'posted' and jl.account_id = v_acc_recv) gl,
+                 (select coalesce(sum(i.remaining), 0) from public.sales_invoices i where i.status <> 'cancelled') inv) t;
+
+  -- 13) رصيد الموردين في الدفاتر مقابل متبقي الفواتير
+  return query
+  select 'payables_vs_invoices', 'ذمم الموردين: الدفاتر مقابل الفواتير',
+         abs(coalesce(gl, 0) - coalesce(inv, 0)) <= 0.005, round(coalesce(gl, 0) - coalesce(inv, 0), 3), ''
+    from (select (select coalesce(sum(jl.credit - jl.debit), 0) from public.journal_lines jl
+                   join public.journal_entries je on je.id = jl.entry_id
+                  where je.status = 'posted' and jl.account_id = v_acc_pay) gl,
+                 (select coalesce(sum(i.remaining), 0) from public.purchase_invoices i where i.status = 'posted') inv) t;
+
+  -- 14) الصندوق والبنوك: الدفاتر مقابل حركات الصندوق
+  return query
+  select 'cash_vs_movements', 'الصندوق والبنوك: الدفاتر مقابل الحركات',
+         abs(coalesce(gl, 0) - coalesce(mv, 0)) <= 0.005, round(coalesce(gl, 0) - coalesce(mv, 0), 3), ''
+    from (select (select coalesce(sum(jl.debit - jl.credit), 0) from public.journal_lines jl
+                   join public.journal_entries je on je.id = jl.entry_id
+                  where je.status = 'posted'
+                    and jl.account_id in (select account_id from public.payment_methods where account_id is not null)) gl,
+                 (select coalesce(sum(case when ct.direction = 'in' then ct.amount else -ct.amount end), 0)
+                    from public.cash_transactions ct) mv) t;
+end $function$;
+
+-- يشغّل الفحص، يحفظ النتيجة، ويُشعر مدير النظام عند أي فرق
+create or replace function public.fn_integrity_check_run()
+returns jsonb language plpgsql security definer set search_path = public as $function$
+declare v_rows jsonb; v_bad jsonb; v_n int; v_role uuid; v_run uuid; v_body text;
+begin
+  select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) into v_rows from public.fn_integrity_check() t;
+  select coalesce(jsonb_agg(e), '[]'::jsonb) into v_bad
+    from jsonb_array_elements(v_rows) e where (e ->> 'ok')::boolean is not true;
+  v_n := jsonb_array_length(v_bad);
+
+  insert into public.integrity_runs (failed_count, report) values (v_n, v_rows) returning id into v_run;
+
+  if v_n > 0 then
+    select id into v_role from public.roles where code = 'super_admin';
+    select string_agg('• ' || (e ->> 'label') || ': ' || coalesce(nullif(e ->> 'diff', ''), '') ||
+                      coalesce(' — ' || nullif(e ->> 'detail', ''), ''), E'\n')
+      into v_body from jsonb_array_elements(v_bad) e;
+    insert into public.notifications (role_id, type, title, body, ref_table, ref_id, priority)
+    values (v_role, 'integrity', 'فحص سلامة الحسابات: ' || v_n || ' فرق',
+            left(coalesce(v_body, ''), 1500), 'integrity_runs', v_run, 'high');
+  end if;
+
+  return jsonb_build_object('run_id', v_run, 'failed', v_n, 'report', v_rows);
+end $function$;
+
+revoke all on function public.fn_integrity_check() from public, anon, authenticated;
+revoke all on function public.fn_integrity_check_run() from public, anon, authenticated;
+grant execute on function public.fn_integrity_check() to authenticated;
+grant execute on function public.fn_integrity_check_run() to authenticated;
+
+
+-- ###################### 51) 20261220035257_patch_43b_integrity_guard_and_schedule.sql ######################
+-- حارس الصلاحية: الفحص يكشف أرقاماً مجمّعة، فلا يُشغّله إلا من له صلاحية المحاسبة
+--   (auth.uid() فارغ عند التشغيل الليلي من pg_cron، فيمر)
+create or replace function public.internal_integrity_guard()
+returns void language plpgsql stable security definer set search_path = public as $function$
+begin
+  if auth.uid() is not null and not public.has_permission('accounting','view') then
+    raise exception 'FORBIDDEN';
+  end if;
+end $function$;
+
+do $do$
+declare v_def text;
+begin
+  select pg_get_functiondef(p.oid) into v_def from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname='fn_integrity_check';
+  v_def := replace(v_def, 'declare v_acc_recv uuid; v_acc_pay uuid; v_acc_inv uuid;
+begin',
+                   'declare v_acc_recv uuid; v_acc_pay uuid; v_acc_inv uuid;
+begin
+  perform public.internal_integrity_guard();');
+  execute v_def;
+
+  select pg_get_functiondef(p.oid) into v_def from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname='fn_integrity_check_run';
+  v_def := replace(v_def, 'declare v_rows jsonb; v_bad jsonb; v_n int; v_role uuid; v_run uuid; v_body text;
+begin',
+                   'declare v_rows jsonb; v_bad jsonb; v_n int; v_role uuid; v_run uuid; v_body text;
+begin
+  perform public.internal_integrity_guard();');
+  execute v_def;
+end $do$;
+
+-- الفحص الليلي: كل يوم 02:15 بتوقيت الخادم (UTC)
+select cron.unschedule(jobid) from cron.job where jobname = 'nightly_integrity_check';
+select cron.schedule('nightly_integrity_check', '15 2 * * *', $$select public.fn_integrity_check_run();$$);
+
+
+-- ###################### 52) 20261220195920_patch_44a_revoke_internal_function_execute.sql ######################
+-- Patch 44/أ — إغلاق الدوال الداخلية أمام anon و authenticated
+--   خطأ ترحيلات اليوم: Postgres يمنح EXECUTE لـ PUBLIC تلقائياً عند إنشاء الدالة،
+--   و anon يرث PUBLIC، فصارت internal_allocate_customer / internal_allocate_supplier
+--   قابلة للاستدعاء بلا تسجيل دخول وتعدّل أرصدة الفواتير.
+do $do$
+declare r record; v_n int := 0;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in (
+         -- دوال اليوم (patch 42/43)
+         'internal_allocate_customer', 'internal_allocate_supplier', 'internal_adjustment_account_ok',
+         'internal_default_cash_method', 'internal_integrity_guard',
+         'trg_cash_tx_default_method', 'trg_supplier_payment_autoalloc',
+         -- دوال قديمة مكشوفة لـ anon بلا داعٍ
+         'internal_attachment_module', 'trg_notifications_auto_priority')
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', r.sig);
+    v_n := v_n + 1;
+  end loop;
+  raise notice 'revoked on % functions', v_n;
+end $do$;
+
+-- دوال المحفّزات لا تُستدعى يدوياً أبداً: أغلقها كلها
+do $do$
+declare r record; v_n int := 0;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prorettype = 'trigger'::regtype
+       and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', r.sig);
+    v_n := v_n + 1;
+  end loop;
+  raise notice 'revoked on % trigger functions', v_n;
+end $do$;
+
+-- internal_manager_roles: تثبيت search_path (تحذير مدقق Supabase)
+do $do$
+declare v_def text;
+begin
+  select pg_get_functiondef(p.oid) into v_def from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'internal_manager_roles';
+  if v_def is not null and v_def !~* 'SET search_path' then
+    execute replace(v_def, E'AS $function$', E'SET search_path TO ''public''\nAS $function$');
+  end if;
+end $do$;
+
+-- التحقق
+select p.proname,
+       has_function_privilege('anon', p.oid, 'execute') anon_exec,
+       has_function_privilege('authenticated', p.oid, 'execute') auth_exec
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public'
+   and p.proname in ('internal_allocate_customer','internal_allocate_supplier','internal_adjustment_account_ok',
+                     'internal_default_cash_method','internal_integrity_guard','trg_cash_tx_default_method',
+                     'trg_supplier_payment_autoalloc','internal_attachment_module','trg_notifications_auto_priority')
+ order by 1;
+
+
+-- ###################### 53) 20261220200005_patch_44b_hide_product_cost_columns.sql ######################
+-- Patch 44/ب — إخفاء سعر الشراء وسعر الجملة على مستوى العمود
+--   سياسة products كانت using(true) فيقرأ أي مستخدم مسجّل cost_price مباشرة،
+--   متجاوزاً صلاحية costs:view ودالة fn_product_prices المخصصة لذلك.
+--   منح SELECT على مستوى الجدول يتجاوز أي منع على مستوى العمود، فيُسحب ثم يُمنح للأعمدة المسموحة.
+do $do$
+declare v_cols text; v_role text;
+begin
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into v_cols
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'products'
+     and column_name not in ('cost_price', 'wholesale_price');
+
+  foreach v_role in array array['authenticated', 'anon'] loop
+    execute format('revoke select on public.products from %I', v_role);
+    if v_role = 'authenticated' then
+      execute format('grant select (%s) on public.products to %I', v_cols, v_role);
+    end if;
+  end loop;
+end $do$;
+
+-- التحقق: العمودان ممنوعان، وبقية الأعمدة متاحة
+select has_column_privilege('authenticated', 'public.products', 'cost_price', 'select')      as cost_readable,
+       has_column_privilege('authenticated', 'public.products', 'wholesale_price', 'select') as wholesale_readable,
+       has_column_privilege('authenticated', 'public.products', 'retail_price', 'select')    as retail_readable,
+       has_column_privilege('authenticated', 'public.products', 'name', 'select')            as name_readable,
+       has_column_privilege('authenticated', 'public.products', 'cost_price', 'update')      as cost_writable;
+
+
+-- ###################### 54) 20261220200116_patch_44c_server_side_price_floor.sql ######################
+-- Patch 44/ج — سقف الخصم يُفرض في الخادم
+--   كانت fn_create_sale تقبل unit_price و discount كما يرسلهما الجهاز ولا تتحقق إلا أنهما ليسا سالبين،
+--   وسقف pos.discount_percent مطبَّق في الواجهة فقط ومخزَّن في localStorage.
+--   الفحص الجديد يقيس التخفيض الفعلي مقابل سعر البيع الرسمي، فيشمل تخفيض السعر نفسه لا الخصم المعلن وحده.
+do $do$
+declare v_def text; v_a text; v_b text; v_c text;
+begin
+  select pg_get_functiondef(p.oid) into v_def from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'fn_create_sale';
+  if v_def is null then raise exception 'fn_create_sale not found'; end if;
+
+  -- 1) متغيرات جديدة
+  v_a := E'declare\n  v_uid uuid := auth.uid();';
+  if position(v_a in v_def) = 0 then raise exception 'ANCHOR_1_NOT_FOUND'; end if;
+  v_def := replace(v_def, v_a,
+    E'declare\n  v_official numeric; v_offgross numeric := 0; v_maxpct numeric; v_posdisc jsonb; v_posmode text; v_floor numeric;\n  v_uid uuid := auth.uid();');
+
+  -- 2) سعر البيع الرسمي لكل بند
+  v_b := E'    v_price := coalesce((it ->> ''unit_price'')::numeric, v_prod.retail_price);';
+  if position(v_b in v_def) = 0 then raise exception 'ANCHOR_2_NOT_FOUND'; end if;
+  v_def := replace(v_def, v_b, v_b || E'\n'
+    || E'    v_official := coalesce((select s.sell_price from public.v_current_sell_price s\n'
+    || E'                             where s.branch_id = v_shift.branch_id and s.product_id = v_prod.id),\n'
+    || E'                           v_prod.retail_price, 0);\n'
+    || E'    v_offgross := v_offgross + v_qty * greatest(v_official, 0);');
+
+  -- 3) الفحص بعد جمع الخصومات
+  v_c := E'  v_discount := v_discount + v_header_disc;';
+  if position(v_c in v_def) = 0 then raise exception 'ANCHOR_3_NOT_FOUND'; end if;
+  v_def := replace(v_def, v_c, v_c || E'\n'
+    || E'  -- سقف الخصم: يُقاس التخفيض الفعلي مقابل سعر البيع الرسمي\n'
+    || E'  v_posdisc := coalesce((select s.value from public.settings s\n'
+    || E'                          where s.key = ''pos.discount_percent'' and s.branch_id is null), ''{}''::jsonb);\n'
+    || E'  v_posmode := coalesce(v_posdisc ->> ''mode'', ''cap'');\n'
+    || E'  if v_posmode = ''off'' then\n'
+    || E'    v_maxpct := 0;\n'
+    || E'  elsif public.is_discount_manager() then\n'
+    || E'    v_maxpct := null;\n'
+    || E'  elsif v_posmode = ''all'' then\n'
+    || E'    v_maxpct := greatest(coalesce((v_posdisc ->> ''global_percent'')::numeric, 0), 0);\n'
+    || E'  elsif coalesce((v_posdisc ->> ''enabled'')::boolean, false) then\n'
+    || E'    v_maxpct := greatest(coalesce((v_posdisc ->> ''percent'')::numeric, 0), 0);\n'
+    || E'  else\n'
+    || E'    v_maxpct := 0;\n'
+    || E'  end if;\n'
+    || E'  if v_maxpct is not null and v_offgross > 0 then\n'
+    || E'    v_floor := v_offgross * (1 - v_maxpct / 100) - 0.005;\n'
+    || E'    if (v_gross - v_discount) < v_floor then raise exception ''DISCOUNT_LIMIT_EXCEEDED''; end if;\n'
+    || E'  end if;');
+
+  execute v_def;
+end $do$;
+
+select position('DISCOUNT_LIMIT_EXCEEDED' in pg_get_functiondef(p.oid)) > 0 as guard_installed,
+       position('v_current_sell_price' in pg_get_functiondef(p.oid)) > 0 as official_price_used
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname = 'fn_create_sale';
+
+
+-- ###################### 55) 20261221163500_patch_45_grant_attachment_module_helper.sql ######################
+-- patch 45: patch 44 revoked EXECUTE on internal_* helpers; internal_attachment_module is a pure
+-- IMMUTABLE lookup (SECURITY INVOKER) evaluated inside storage.objects RLS policies
+-- (attachments_insert/read/delete). Because RLS ORs all permissive policies on storage.objects,
+-- it is evaluated for EVERY bucket (incl. product-images) and must be executable by authenticated.
+-- internal_entity_module is already executable (used by document_attachments policies).
+GRANT EXECUTE ON FUNCTION public.internal_attachment_module(text) TO authenticated;
+
+
+-- ###################### 56) 20261222000100_patch_46_purchase_invoice_tax.sql ######################
+-- patch 46: خانة الضريبة على إجمالي فاتورة الشراء (نسبة أو مبلغ) بدل ضريبة كل بند.
+-- الضريبة تُحسب على (المجموع − الخصومات + التكاليف الإضافية) وتُخزَّن في purchase_invoices.tax_rate / tax_amount،
+-- وتُرحَّل إلى حساب ضريبة المدخلات، ولا تدخل في تكلفة المخزون. الطلبات القديمة (ضريبة لكل بند) تبقى تعمل كما هي.
+alter table public.purchase_invoices add column if not exists tax_rate numeric;
+comment on column public.purchase_invoices.tax_rate is 'نسبة الضريبة على إجمالي الفاتورة؛ null = الضريبة محسوبة لكل بند (الأسلوب القديم)';
+
+CREATE OR REPLACE FUNCTION public.fn_post_purchase(p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v__sod jsonb;
+  v_branch uuid := (p ->> 'branch_id')::uuid;
+  v_supplier uuid := (p ->> 'supplier_id')::uuid;
+  v_date date := coalesce(nullif(p ->> 'invoice_date', '')::date, current_date);
+  v_base text := public.internal_base_currency();
+  v_sup public.suppliers%rowtype; v_cur text; v_rate numeric;
+  v_po uuid := nullif(p ->> 'purchase_order_id', '')::uuid; v_po_status text; v_po_supplier uuid;
+  v_inv uuid; v_inv_no text; it jsonb; v_mv bigint; v_prod uuid; v_track boolean;
+  v_hdisc numeric := coalesce((p ->> 'discount')::numeric, 0);
+  v_extra numeric := coalesce((p ->> 'extra_costs')::numeric, 0);
+  v_paid  numeric := coalesce((p ->> 'paid_amount')::numeric, 0);
+  v_qty numeric; v_cost numeric; v_disc numeric; v_trate numeric; v_net numeric; v_tax numeric;
+  v_sum_net numeric := 0; v_subtotal numeric := 0; v_ldisc numeric := 0; v_taxtotal numeric := 0;
+  v_alloc numeric; v_landed numeric; v_total numeric;
+  b_sub numeric; b_disc numeric; b_tax numeric; b_extra numeric; b_total numeric;
+  v_batch text; v_exp date;
+  v_header_tax boolean := nullif(p ->> 'tax_rate', '') is not null or nullif(p ->> 'tax_amount', '') is not null;
+  v_hrate numeric; v_htax numeric; v_taxbase numeric;
+begin
+  if not public.has_permission('purchases','create') then raise exception 'FORBIDDEN'; end if;
+  v__sod := public.internal_sod_gate('purchase', 'fn_post_purchase', p, v_branch);
+  if v__sod is not null then return v__sod; end if;
+  if not public.can_access_branch(v_branch) then raise exception 'FORBIDDEN_BRANCH'; end if;
+  if jsonb_array_length(coalesce(p -> 'items', '[]'::jsonb)) = 0 then raise exception 'EMPTY_INVOICE'; end if;
+  select * into v_sup from public.suppliers where id = v_supplier;
+  if not found then raise exception 'PARTY_REQUIRED'; end if;
+
+  v_cur := coalesce(nullif(p ->> 'currency_code', ''), v_sup.currency_code, v_base);
+  if v_cur <> coalesce(v_sup.currency_code, v_base) then raise exception 'CURRENCY_MISMATCH'; end if;
+  v_rate := case when v_cur = v_base then 1
+                 else coalesce(nullif(p ->> 'exchange_rate', '')::numeric, public.fn_rate(v_cur, v_date)) end;
+  if v_rate is null or v_rate <= 0 then raise exception 'INVALID_RATE'; end if;
+
+  if v_po is not null then
+    select status, supplier_id into v_po_status, v_po_supplier from public.purchase_orders where id = v_po for update;
+    if not found then raise exception 'PO_NOT_FOUND'; end if;
+    if v_po_supplier <> v_supplier then raise exception 'INVOICE_PARTY_MISMATCH'; end if;
+    if v_po_status not in ('approved','partially_received') then raise exception 'PO_NOT_APPROVED'; end if;
+  end if;
+
+  for it in select * from jsonb_array_elements(p -> 'items') loop
+    v_sum_net := v_sum_net + (it ->> 'qty')::numeric * (it ->> 'unit_cost')::numeric
+                 - coalesce((it ->> 'discount')::numeric, 0);
+  end loop;
+  v_alloc := v_extra - v_hdisc;
+
+  -- الضريبة على إجمالي الفاتورة: المبلغ المكتوب يُعتمد كما هو، وإلا يُحسب من النسبة
+  if v_header_tax then
+    v_taxbase := round(v_sum_net + v_alloc, 3);
+    v_htax := round(coalesce(nullif(p ->> 'tax_amount', '')::numeric,
+                             v_taxbase * nullif(p ->> 'tax_rate', '')::numeric / 100), 3);
+    v_hrate := coalesce(nullif(p ->> 'tax_rate', '')::numeric,
+                        case when v_taxbase > 0 then round(v_htax * 100 / v_taxbase, 4) else 0 end);
+    if v_hrate < 0 or v_hrate > 100 or v_htax < 0 or v_htax > greatest(v_taxbase, 0) then raise exception 'INVALID_TAX'; end if;
+  end if;
+
+  insert into public.purchase_invoices (supplier_id, branch_id, invoice_date, note, status, currency_code, exchange_rate,
+                                        due_date, purchase_order_id, tax_rate)
+  values (v_supplier, v_branch, v_date, p ->> 'note', 'posted', nullif(v_cur, v_base), v_rate,
+          coalesce(nullif(p ->> 'due_date', '')::date, v_date + coalesce(v_sup.payment_terms_days, 0)), v_po, v_hrate)
+  returning id, invoice_no into v_inv, v_inv_no;
+
+  for it in select * from jsonb_array_elements(p -> 'items') loop
+    v_prod := (it ->> 'product_id')::uuid;
+    v_qty  := (it ->> 'qty')::numeric;
+    v_cost := (it ->> 'unit_cost')::numeric;
+    v_disc := coalesce((it ->> 'discount')::numeric, 0);
+    v_trate := coalesce((it ->> 'tax_rate')::numeric, 0);
+    if v_qty is null or v_qty <= 0 or v_cost is null or v_cost < 0 then raise exception 'INVALID_ITEM'; end if;
+    v_net := v_qty * v_cost - v_disc;
+    if v_header_tax then  -- توزيع ضريبة الفاتورة على البنود بالتناسب (يحتاجها حساب المرتجع)
+      v_trate := v_hrate;
+      v_tax := case when v_sum_net > 0 then round(v_htax * v_net / v_sum_net, 3) else 0 end;
+    else
+      v_tax := round(v_net * v_trate / 100, 3);
+    end if;
+    v_landed := case when v_sum_net > 0 then (v_net + v_alloc * v_net / v_sum_net) / v_qty else v_cost end;
+    v_landed := greatest(v_landed, 0) * v_rate;
+    v_batch := nullif(trim(it ->> 'batch_no'), '');
+    v_exp := nullif(it ->> 'expiry_date', '')::date;
+    select track_expiry into v_track from public.products where id = v_prod;
+    if coalesce(v_track, false) and v_exp is null then raise exception 'EXPIRY_REQUIRED'; end if;
+
+    insert into public.purchase_invoice_items (invoice_id, product_id, qty, unit_cost, discount, tax_rate, line_total,
+                                               unit_cost_fc, batch_no, expiry_date)
+    values (v_inv, v_prod, v_qty, round(v_cost * v_rate, 4), round(v_disc * v_rate, 3), v_trate,
+            round((v_net + v_tax) * v_rate, 3), case when v_cur <> v_base then v_cost end, v_batch, v_exp);
+
+    insert into public.stock_movements (branch_id, product_id, movement_type, qty_in, unit_cost, lot_price, ref_type, ref_id)
+    values (v_branch, v_prod, 'purchase', v_qty, v_landed, round(v_net / v_qty * v_rate, 3), 'purchase_invoices', v_inv)
+    returning id into v_mv;
+
+    if v_batch is not null or v_exp is not null then
+      insert into public.product_batches (branch_id, product_id, batch_no, expiry_date, qty_received, qty_remaining,
+                                          movement_id, source_type, source_id)
+      values (v_branch, v_prod, v_batch, v_exp, v_qty, v_qty, v_mv, 'purchase_invoices', v_inv);
+    end if;
+
+    update public.products set cost_price = round(v_landed, 3) where id = v_prod;
+
+    if v_po is not null then
+      update public.purchase_order_items set received_qty = received_qty + v_qty where po_id = v_po and product_id = v_prod;
+    end if;
+
+    v_subtotal := v_subtotal + v_qty * v_cost;
+    v_ldisc := v_ldisc + v_disc;
+    v_taxtotal := v_taxtotal + v_tax;
+  end loop;
+
+  if v_header_tax then v_taxtotal := v_htax; end if;
+  v_ldisc := v_ldisc + v_hdisc;
+  v_total := v_subtotal - v_ldisc + v_taxtotal + v_extra;
+  if v_total < 0 then raise exception 'INVALID_TOTAL'; end if;
+  if v_paid < 0 or v_paid > v_total then raise exception 'INVALID_PAID_AMOUNT'; end if;
+
+  b_sub := round(v_subtotal * v_rate, 3); b_disc := round(v_ldisc * v_rate, 3);
+  b_tax := round(v_taxtotal * v_rate, 3); b_extra := round(v_extra * v_rate, 3);
+  b_total := b_sub - b_disc + b_tax + b_extra;
+
+  update public.purchase_invoices
+     set subtotal = b_sub, discount = b_disc, tax_amount = b_tax, extra_costs = b_extra,
+         total = b_total, paid_amount = 0, remaining = b_total, payment_status = 'unpaid',
+         total_fc = case when v_cur <> v_base then round(v_total, 3) end, paid_fc = 0,
+         remaining_fc = case when v_cur <> v_base then round(v_total, 3) end
+   where id = v_inv;
+
+  if v_po is not null then
+    update public.purchase_orders po
+       set status = case when exists (select 1 from public.purchase_order_items i where i.po_id = v_po and i.received_qty < i.qty)
+                         then 'partially_received' else 'received' end
+     where po.id = v_po;
+  end if;
+
+  if v_paid > 0 then
+    insert into public.supplier_payments (supplier_id, invoice_id, amount, payment_method_id, paid_at, currency_code, amount_fc, exchange_rate)
+    values (v_supplier, v_inv, case when v_cur <> v_base then round(v_paid * v_rate, 3) else v_paid end,
+            nullif(p ->> 'payment_method_id', '')::uuid, v_date,
+            nullif(v_cur, v_base), case when v_cur <> v_base then round(v_paid, 3) end, case when v_cur <> v_base then v_rate end);
+  end if;
+
+  return jsonb_build_object('id', v_inv, 'invoice_no', v_inv_no, 'total', b_total, 'total_fc', case when v_cur <> v_base then v_total end,
+                            'paid', v_paid, 'remaining', v_total - v_paid);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.internal_post_purchase_return(p_ret uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_r public.purchase_returns%rowtype; v_tax numeric; v_inv public.purchase_invoices%rowtype; v_cur text;
+begin
+  select * into v_r from public.purchase_returns where id = p_ret;
+  if not found or v_r.status <> 'posted' then return; end if;
+  select * into v_inv from public.purchase_invoices where id = v_r.invoice_id;
+  v_cur := nullif(v_inv.currency_code, public.internal_base_currency());
+  select round(coalesce(sum(case when ii.line_total > 0
+                           then pri.line_total * (ii.line_total - (ii.qty * ii.unit_cost - ii.discount)) / ii.line_total
+                           else 0 end), 0), 3)
+    into v_tax
+    from public.purchase_return_items pri
+    left join lateral (select x.* from public.purchase_invoice_items x
+                        where x.invoice_id = v_r.invoice_id and x.product_id = pri.product_id limit 1) ii on true
+   where pri.return_id = p_ret;
+  -- ضريبة على إجمالي الفاتورة: يُعكس نصيب المرتجع من ضريبتها بالنسبة نفسها
+  if v_inv.tax_rate is not null then
+    v_tax := case when v_inv.total > 0 then round(v_r.total * v_inv.tax_amount / v_inv.total, 3) else 0 end;
+  end if;
+  perform public.internal_post_je('purchase_returns', p_ret::text, 'return', v_r.return_date, v_r.branch_id,
+    'مرتجع مشتريات ' || v_r.return_no,
+    jsonb_build_array(
+      public.internal_line_fc(public.internal_acc('payables'), v_r.total, 0, v_r.branch_id, null, 'supplier', v_r.supplier_id,
+                              v_cur, case when v_cur is not null then round(v_r.total / v_inv.exchange_rate, 3) end, v_inv.exchange_rate),
+      public.internal_line(public.internal_acc('inventory'), 0, v_r.total - v_tax, v_r.branch_id),
+      public.internal_line(public.internal_acc('vat_input'), 0, v_tax, v_r.branch_id)));
+end $function$;
+
+
+-- ###################### 57) 20261222000200_patch_47_kiosk_under_main_warehouse.sql ######################
+-- patch 47: البوث يتبع المخزن الرئيسي فقط، ولا يتبع أي فرع.
+-- 1) أي بوث يُربط تلقائياً بالمخزن الرئيسي (مهما أرسلت الواجهة).
+-- 2) إنشاء مستخدم بدور «بوث» على المخزن الرئيسي يُنشئ له بوثاً مستقلاً تلقائياً (كان الحفظ يفشل)،
+--    فيبقى مخزون البوث ومبيعاته ووردياته منفصلة عن المخزن الرئيسي.
+create or replace function public.trg_branch_kiosk_check()
+ returns trigger language plpgsql security definer set search_path to 'public'
+as $function$
+begin
+  if new.is_kiosk then
+    if new.type <> 'branch' then raise exception 'KIOSK_PARENT_INVALID'; end if;
+    select id into new.parent_branch_id from public.branches where type = 'main_warehouse' order by created_at limit 1;
+    if new.parent_branch_id is null then raise exception 'KIOSK_PARENT_INVALID'; end if;
+    if exists (select 1 from public.branches k where k.parent_branch_id = new.id) then
+      raise exception 'KIOSK_PARENT_INVALID';
+    end if;
+  else
+    new.parent_branch_id := null;
+  end if;
+  return new;
+end $function$;
+
+create or replace function public.trg_profile_kiosk_check()
+ returns trigger language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_name text; v_code bigint;
+begin
+  if not exists (select 1 from public.roles r where r.id = new.role_id and r.code = 'kiosk') then return new; end if;
+  if exists (select 1 from public.branches b where b.id = new.branch_id and b.is_kiosk) then return new; end if;
+
+  if exists (select 1 from public.branches b where b.id = new.branch_id and b.type = 'main_warehouse') then
+    v_name := trim(new.full_name);
+    if v_name not like 'بوث%' then v_name := 'بوث ' || v_name; end if;
+    perform pg_advisory_xact_lock(hashtext('branches.code'));
+    select coalesce(max(code::bigint), 0) + 1 into v_code from public.branches where code ~ '^[0-9]{1,9}$';
+    insert into public.branches (code, name, type, is_kiosk) values (v_code::text, v_name, 'branch', true)
+    returning id into new.branch_id;
+    return new;
+  end if;
+  raise exception 'KIOSK_ROLE_NEEDS_KIOSK_BRANCH';
+end $function$;
+
+-- البوثات القائمة (إن وُجدت) تنتقل إلى المخزن الرئيسي
+update public.branches set is_kiosk = true where is_kiosk;
+
+
+-- ###################### 58) 20261222000300_patch_48_app_update_notice.sql ######################
+-- patch 48: إشعار تلقائي بتوفر تحديث لتطبيقي Windows و Android.
+-- 1) قاعدة البيانات تسأل GitHub كل 10 دقائق عن آخر إصدار منشور (pg_net + pg_cron).
+-- 2) عند صدور إصدار جديد: إشعار واحد لكل مستخدم لديه جهاز بنسخة أقدم (يصل كإشعار هاتف أيضاً عبر send-push).
+-- 3) التطبيق يبلّغ عن نسخته عند كل تشغيل (fn_app_version_check) ويحصل على رقم آخر إصدار ليعرض التحديث.
+alter table public.user_devices add column if not exists app_version text;
+alter table public.user_devices add column if not exists update_notified text;
+
+create table if not exists public.app_release (
+  id boolean primary key default true check (id),
+  version text check (version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'),
+  published_at timestamptz,
+  request_id bigint,
+  checked_at timestamptz
+);
+alter table public.app_release enable row level security;
+revoke all on public.app_release from anon, authenticated;
+insert into public.app_release (id) values (true) on conflict do nothing;
+
+-- '9.10.0' أحدث من '9.9.3': المقارنة رقمية لا نصية. النسخة غير المعروفة تُعد قديمة (الإصدارات السابقة لا تبلّغ عن نفسها)
+create or replace function public.internal_version_older(p_version text, p_latest text)
+ returns boolean language sql immutable set search_path to 'public'
+as $function$
+  select p_latest is not null
+     and coalesce(string_to_array(substring(p_version from '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'), '.')::int[], '{0}')
+         < string_to_array(p_latest, '.')::int[]
+$function$;
+
+-- إشعار واحد لكل مستخدم ولكل إصدار، مهما كان عدد أجهزته القديمة
+create or replace function public.internal_notify_app_update(p_user uuid default null)
+ returns integer language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_latest text; v_users uuid[];
+begin
+  select version into v_latest from public.app_release;
+  if v_latest is null then return 0; end if;
+  with due as (
+    update public.user_devices d set update_notified = v_latest
+     where d.platform in ('windows-app', 'android-app')
+       and d.status = 'trusted' and d.last_seen > now() - interval '60 days'
+       and (p_user is null or d.user_id = p_user)
+       and d.update_notified is distinct from v_latest
+       and public.internal_version_older(coalesce(d.app_version, substring(d.user_agent from 'HashimERP/([0-9.]+)')), v_latest)
+    returning d.user_id)
+  select array_agg(distinct due.user_id) into v_users
+    from due join public.profiles p on p.id = due.user_id and p.is_active
+   where not exists (select 1 from public.notifications n
+                      where n.user_id = due.user_id and n.type = 'app_update' and n.title like '%' || v_latest);
+  if v_users is null then return 0; end if;
+  insert into public.notifications (user_id, type, title, body)
+  select u, 'app_update', 'يتوفر تحديث جديد للتطبيق — الإصدار ' || v_latest,
+         'افتح قائمة «تنزيل التطبيق» أعلى الشاشة، نزّل نسخة جهازك وثبّتها فوق الحالية. بياناتك محفوظة.'
+    from unnest(v_users) u;
+  return cardinality(v_users);
+end $function$;
+
+-- pg_net غير متزامن: كل تشغيل يقرأ رد الطلب السابق ثم يرسل طلباً جديداً
+create or replace function public.fn_app_release_poll()
+ returns text language plpgsql security definer set search_path to 'public'
+as $function$
+declare s public.app_release%rowtype; v_status int; v_body text; j jsonb; v text;
+begin
+  select * into s from public.app_release for update;
+  if s.request_id is not null then
+    select status_code, content into v_status, v_body from net._http_response where id = s.request_id;
+    if v_status = 200 then
+      j := v_body::jsonb;
+      v := ltrim(j ->> 'tag_name', 'v');
+      -- لا يُعلن الإصدار إلا بعد اكتمال رفع ملفات التنزيل الثلاثة
+      if v ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' and not coalesce((j ->> 'draft')::boolean, false)
+         and (select count(*) from jsonb_array_elements(j -> 'assets') a
+               where a ->> 'name' in ('HashimERP-Setup.exe', 'HashimERP-arm64.apk', 'HashimERP-armv7.apk')
+                 and a ->> 'state' = 'uploaded') = 3
+         and public.internal_version_older(s.version, v) then
+        update public.app_release set version = v, published_at = (j ->> 'published_at')::timestamptz;
+        s.version := v;
+        perform public.internal_notify_app_update();
+      end if;
+    end if;
+  end if;
+  update public.app_release set checked_at = now(), request_id = net.http_get(
+    'https://api.github.com/repos/abood12345615hb-sys/Hashem/releases/latest',
+    headers := '{"User-Agent":"hashim-erp","Accept":"application/vnd.github+json"}'::jsonb);
+  return s.version;
+end $function$;
+
+-- يستدعيها التطبيق بعد الدخول وكل فترة: تسجّل نسخة الجهاز وتعيد رقم آخر إصدار
+create or replace function public.fn_app_version_check(p_device_id text, p_version text)
+ returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_uid uuid := auth.uid(); v_latest text;
+begin
+  if v_uid is null then raise exception 'FORBIDDEN'; end if;
+  select version into v_latest from public.app_release;
+  if p_version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' then
+    update public.user_devices set app_version = p_version
+     where user_id = v_uid and device_id = p_device_id and app_version is distinct from p_version;
+    perform public.internal_notify_app_update(v_uid);
+    -- حدّث كل أجهزته: إشعار التحديث لم يعد مطلوباً
+    if not exists (select 1 from public.user_devices d
+                    where d.user_id = v_uid and d.platform in ('windows-app', 'android-app') and d.update_notified = v_latest
+                      and public.internal_version_older(d.app_version, v_latest)) then
+      update public.notifications set is_read = true where user_id = v_uid and type = 'app_update' and not is_read;
+    end if;
+  end if;
+  return jsonb_build_object('latest', v_latest);
+end $function$;
+
+revoke all on function public.internal_version_older(text, text), public.internal_notify_app_update(uuid),
+  public.fn_app_release_poll(), public.fn_app_version_check(text, text) from public, anon, authenticated;
+grant execute on function public.fn_app_version_check(text, text) to authenticated;
+
+
+-- ###################### 59) 20261222000400_patch_48b_app_release_poll_schedule.sql ######################
+-- patch 48b: فحص آخر إصدار منشور كل 10 دقائق
+select cron.schedule('app_release_poll', '*/10 * * * *', 'select public.fn_app_release_poll();');
