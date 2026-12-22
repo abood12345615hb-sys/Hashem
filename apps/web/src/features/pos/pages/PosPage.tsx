@@ -1,5 +1,4 @@
 import { useInPane } from '@/features/dashboard/workspace/PaneContext'
-import { useTaxInclusive } from '@/hooks/useTaxMode'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Camera, ChevronDown, Minus, Plus, Search, ShoppingCart, Trash2, XCircle, LogOut, WifiOff, RefreshCw, FileSignature } from 'lucide-react'
@@ -7,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
-import { computeTotals, useCart } from '@/store/cart.store'
+import { computeSale, useCart, withCardTax } from '@/store/cart.store'
 import { useCategories, useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useDebounce } from '@/hooks/useDebounce'
 import { fmtMoney, fmtNum } from '@/lib/formatters'
@@ -126,7 +125,6 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   })
   const priceOf = (p: any) => sellPrices?.[p.id] ?? Number(p.retail_price)
   const available = (id: string) => stock?.[id] ?? 0
-  const taxInclusive = useTaxInclusive()
   const { data: methods } = usePaymentMethods()
   const posDiscount = usePosDiscountSetting().data
   const forced = posDiscount?.mode === 'off' || posDiscount?.mode === 'all'   // لا خصم يدوي
@@ -138,7 +136,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     const gross = saleItems.reduce((n, i) => n + i.qty * i.unit_price, 0)
     return Math.floor(gross * globalPct * 10 + 1e-6) / 1000
   }, [forced, cart.headerDiscount, saleItems, globalPct])
-  const totals = useMemo(() => computeTotals(saleItems, headerDiscount, taxInclusive), [saleItems, headerDiscount, taxInclusive])
+  const totals = useMemo(() => computeSale(saleItems, headerDiscount), [saleItems, headerDiscount])
   const discountOver = !forced && discountLimit != null && totals.gross > 0 && (totals.discount / totals.gross) * 100 > discountLimit + 0.001
 
   const addProduct = (p: any) => {
@@ -190,15 +188,15 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const inCart = (id: string) => cart.items.find((i) => i.product_id === id)?.qty
 
   // إيصال محلي لبيع محفوظ دون اتصال (يُرفع لاحقاً بنفس client_ref)
-  const offlineReceipt = (ref: string, payments: PaymentLine[]) => {
+  const offlineReceipt = (ref: string, payments: PaymentLine[], sums: { tax: number; total: number }) => {
     const paid = payments.reduce((a, p) => a + p.amount, 0), recv = payments.reduce((a, p) => a + p.received_amount, 0)
     const mName = (id: string) => qc.getQueryData<any[]>(['payment_methods'])?.find((m) => m.id === id)?.name ?? ''
     setReceipt({
       invoice_no: `OFF-${ref.slice(0, 8).toUpperCase()}`, invoice_date: new Date().toISOString(), branch: branchName, cashier,
       customer: cart.customer?.name,
       items: saleItems.map((i) => ({ name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount })),
-      subtotal: totals.subtotal, discount: totals.discount, tax_amount: totals.tax, total: totals.total, paid_amount: paid,
-      change_amount: Math.max(recv - paid, 0), remaining: Math.max(totals.total - paid, 0),
+      subtotal: totals.gross, discount: totals.discount, tax_amount: sums.tax, total: sums.total, paid_amount: paid,
+      change_amount: Math.max(recv - paid, 0), remaining: Math.max(sums.total - paid, 0),
       payments: payments.map((p) => ({ method: mName(p.payment_method_id), amount: p.amount })),
       note: invoiceNote || null,
     } as ReceiptData)
@@ -209,10 +207,10 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     })
   }
 
-  const confirmSale = async (payments: PaymentLine[]) => {
+  const confirmSale = async (payments: PaymentLine[], sums: { tax: number; total: number }) => {
     // فصل المهام: حد الخصم لغير المدراء (يُفرض في الخادم أيضاً؛ هنا نمنعه قبل الحفظ حتى لا يُرفض البيع دون اتصال لاحقاً)
     const paidNow = payments.reduce((s, p) => s + p.amount, 0)
-    const needsCustomer = totals.total - paidNow > 0.0005 || payments.some((p) => ['transfer', 'bank'].includes(methods?.find((m) => m.id === p.payment_method_id)?.type ?? ''))
+    const needsCustomer = sums.total - paidNow > 0.0005 || payments.some((p) => ['transfer', 'bank'].includes(methods?.find((m) => m.id === p.payment_method_id)?.type ?? ''))
     if (needsCustomer && !cart.customer?.phone) return toast.error('أدخل اسم العميل ورقم جواله (مطلوب للشبكة والتحويل والآجل)')
     if (!forced && discountLimit != null && totals.gross > 0 && (totals.discount / totals.gross) * 100 > discountLimit + 0.001) {
       return toast.error(`الخصم يتجاوز السقف الذي حدده المدير. أقصى نسبة خصم ٪: ${discountLimit}`)
@@ -227,6 +225,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       customer_phone: cart.customer?.phone ?? null,
       note: invoiceNote || null,
       discount: headerDiscount,
+      tax_on_top: true, // ضريبة الشبكة تُضاف فوق الصافي (patch_49)
       items: saleItems.map((i) => ({
         product_id: i.product_id,
         qty: i.qty,
@@ -241,9 +240,9 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       if (!isNetworkError(error)) return toast.error(errMsg(error))
       // لا اتصال: حفظ البيع في الطابور وطباعة إيصال مؤقت
       if (payload.sales_order_id || payments.some((p) => p.currency_code)) return toast.error('أوامر البيع والدفع بعملة أجنبية تحتاج اتصالاً بالإنترنت')
-      if (totals.total - payments.reduce((a, p) => a + p.amount, 0) > 0.0005) return toast.error('البيع الآجل يحتاج اتصالاً للتحقق من حد الائتمان')
-      await enqueueSale(payload, totals.total)
-      offlineReceipt(client_ref, payments)
+      if (sums.total - payments.reduce((a, p) => a + p.amount, 0) > 0.0005) return toast.error('البيع الآجل يحتاج اتصالاً للتحقق من حد الائتمان')
+      await enqueueSale(payload, sums.total)
+      offlineReceipt(client_ref, payments, sums)
       toast.info('لا يوجد اتصال — حُفظ البيع وسيُرفع تلقائياً عند عودة الإنترنت')
       cart.clear(); setPayOpen(false)
       return
@@ -359,7 +358,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         <button onClick={() => setCartOpen(true)} className={`mt-2 flex shrink-0 items-center gap-3 rounded-2xl bg-gradient-to-l from-brand-800 to-brand-950 px-4 py-3.5 text-cream-100 ${inPane ? '' : 'lg:hidden'}`}>
           <ShoppingCart className="h-5 w-5 text-gold-300" />
           <span className="font-bold">السلة ({count})</span>
-          <b className="ms-auto text-lg text-gold-200">{fmtMoney(totals.total)}</b>
+          <b className="ms-auto text-lg text-gold-200">{fmtMoney(totals.net)}</b>
         </button>
       </section>
 
@@ -443,12 +442,6 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
               <span>- {fmtMoney(totals.discount)}</span>
             </div>
           )}
-          {totals.tax > 0 && (
-            <div className="flex justify-between">
-              <span>{totals.inclusive ? 'منها ضريبة القيمة المضافة' : 'ضريبة القيمة المضافة'}</span>
-              <span>{fmtMoney(totals.tax)}</span>
-            </div>
-          )}
           <button aria-expanded={extras} onClick={() => setExtras(!extras)} className="flex w-full items-center justify-between py-1 font-semibold text-brand-600">
             <span>خصم وملاحظة</span><ChevronDown className={`h-4 w-4 transition ${extras ? 'rotate-180' : ''}`} />
           </button>
@@ -471,15 +464,16 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
           </div>}
           <div className="flex justify-between text-2xl font-bold text-brand-700">
             <span>الصافي</span>
-            <span>{fmtMoney(totals.total)}</span>
+            <span>{fmtMoney(totals.net)}</span>
           </div>
+          {totals.rate > 0 && totals.net > 0 && <div className="flex justify-between text-xs text-stone-500"><span>عند الدفع بالشبكة (مع الضريبة)</span><span>{fmtMoney(withCardTax(totals.net, totals.rate))}</span></div>}
                     <Button data-hotkey="F10" variant="success" size="lg" className="w-full" disabled={!cart.items.length} onClick={() => setPayOpen(true)}>
-            الدفع {fmtMoney(totals.total)}<span className="hidden text-xs opacity-80 lg:inline">(F10)</span>
+            الدفع {fmtMoney(totals.net)}<span className="hidden text-xs opacity-80 lg:inline">(F10)</span>
           </Button>
         </div>
       </aside>
 
-      {payOpen && <PaymentDialog total={totals.total} busy={busy} onClose={() => setPayOpen(false)} onConfirm={confirmSale} />}
+      {payOpen && <PaymentDialog net={totals.net} taxRate={totals.rate} busy={busy} onClose={() => setPayOpen(false)} onConfirm={confirmSale} />}
       {closeOpen && <CloseShiftDialog shiftId={shift.id} onClose={() => setCloseOpen(false)} />}
       {queueOpen && <OfflineQueueDialog onClose={() => setQueueOpen(false)} />}
       <ReceiptModal data={receipt} animate onClose={() => setReceipt(null)} />

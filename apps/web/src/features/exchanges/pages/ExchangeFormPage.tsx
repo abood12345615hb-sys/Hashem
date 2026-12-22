@@ -34,7 +34,7 @@ export default function ExchangeFormPage() {
     queryKey: ['exchange-invoice', invId], enabled: !!invId,
     queryFn: async () => {
       const { data, error } = await supabase.from('sales_invoices')
-        .select('id,invoice_no,status,items:sales_invoice_items(id,qty,line_total,product:products(name))').eq('id', invId).single()
+        .select('id,invoice_no,status,total,tax_amount,tax_scope,prices_include_tax,items:sales_invoice_items(id,qty,line_total,product:products(name))').eq('id', invId).single()
       if (error) throw error
       return data
     },
@@ -58,12 +58,25 @@ export default function ExchangeFormPage() {
     setInvId(data.id); setRQty({}); setRCond({}); setGiven([])
   }
 
+  const { data: taxRate = 0 } = useQuery({
+    queryKey: ['sales-tax-rate'], staleTime: 10 * 60_000,
+    queryFn: async () => Number((await supabase.from('tax_rates').select('rate').eq('is_active', true).order('rate', { ascending: false }).limit(1).maybeSingle()).data?.rate ?? 0),
+  })
+  const byCard = methods?.find((m) => m.id === method)?.type === 'bank'
+
+  // تقدير بنفس معادلات fn_post_exchange (patch_49)
   const totals = useMemo(() => {
     let ret = 0
     inv?.items.forEach((i: any) => { ret += ((rQty[i.id] ?? 0) * Number(i.line_total)) / Number(i.qty) })
-    const nw = given.reduce((s, g) => s + g.qty * g.price, 0)
+    const linesTotal = (inv?.items ?? []).reduce((s: number, i: any) => s + Number(i.line_total), 0)
+    if (linesTotal > 0) ret = (ret * Number(inv!.total)) / linesTotal // خصم الفاتورة العام
+    let nw = given.reduce((s, g) => s + g.qty * g.price, 0)
+    if (inv?.tax_scope === 'card' && !inv.prices_include_tax && Number(inv.total) > 0) {
+      const rtax = round2((ret * Number(inv.tax_amount)) / Number(inv.total)), rnet = ret - rtax
+      nw += nw >= rnet ? rtax + (byCard ? ((nw - rnet) * taxRate) / 100 : 0) : (nw * rtax) / rnet
+    }
     return { ret: round2(ret), nw: round2(nw), diff: round2(nw - ret) }
-  }, [inv, rQty, given])
+  }, [inv, rQty, given, byCard, taxRate])
 
   const addGiven = (p: PickedProduct) => {
     if (given.some((g) => g.product.id === p.id)) return toast.info('المنتج مضاف مسبقاً')
@@ -133,11 +146,11 @@ export default function ExchangeFormPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Field label="طريقة تسوية الفرق"><Select value={method} onChange={(e) => setMethod(e.target.value)}><option value="">نقدي (افتراضي)</option>{methods?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
             <div className="space-y-1.5 rounded-2xl bg-cream-100 p-4 text-sm">
-              <div className="flex justify-between"><span>قيمة المنتج المرجَع (شاملة الضريبة)</span><b>{fmtMoney(totals.ret)}</b></div>
-              <div className="flex justify-between"><span>قيمة البديل (قبل الضريبة)</span><b>{fmtMoney(totals.nw)}</b></div>
+              <div className="flex justify-between"><span>قيمة المنتج المرجَع</span><b>{fmtMoney(totals.ret)}</b></div>
+              <div className="flex justify-between"><span>قيمة البديل</span><b>{fmtMoney(totals.nw)}</b></div>
               <div className={`flex justify-between border-t border-cream-300 pt-2 text-base font-bold ${totals.diff > 0 ? 'text-emerald-700' : totals.diff < 0 ? 'text-red-600' : ''}`}>
                 <span>{totals.diff > 0 ? 'المطلوب من العميل' : totals.diff < 0 ? 'المطلوب إرجاعه للعميل' : 'بدون فرق'}</span><span>{fmtMoney(Math.abs(totals.diff))}</span></div>
-              <p className="text-[11px] text-brand-300">الرقم النهائي يحسبه الخادم (الضريبة تُضاف على البديل حسب المنتج).</p>
+              <p className="text-[11px] text-brand-300">الضريبة على الفرق تُضاف عند تسويته بالشبكة فقط. الرقم النهائي يحسبه الخادم.</p>
             </div>
           </div>
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => nav('/exchanges')}>إلغاء</Button><Button variant="gold" size="lg" loading={busy} disabled={!shift} onClick={submit}>تنفيذ الاستبدال</Button></div>

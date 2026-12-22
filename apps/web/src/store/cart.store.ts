@@ -64,26 +64,22 @@ export const useCart = create<CartState>((set, get) => ({
   clear: () => set({ items: [], headerDiscount: 0, customer: null, salesOrder: null }),
 }))
 
-/** نفس معادلات دالة fn_create_sale في قاعدة البيانات (patch_27)
- *  inclusive = true: الأسعار شاملة الضريبة · total = gross − الخصم، والضريبة مستخرجة منه
- *  inclusive = false: الضريبة تُضاف فوق السعر · total = gross − الخصم + الضريبة
- *  subtotal: المجموع قبل الضريبة (total + discount − tax) */
-export function computeTotals(items: CartItem[], headerDiscount: number, inclusive = true) {
-  let gross = 0, lineDiscount = 0, tax = 0
+/** إجمالي السلة قبل الضريبة (نفس معادلات fn_create_sale — patch_49).
+ *  net = المجموع − الخصم، وهو ما يدفعه العميل نقداً أو تحويلاً. rate = نسبة الضريبة التي تُضاف عليه عند الدفع بالشبكة. */
+export function computeSale(items: CartItem[], headerDiscount: number) {
+  let gross = 0, lineDiscount = 0, rated = 0
   for (const i of items) {
     const net = i.qty * i.unit_price - i.discount
     gross += i.qty * i.unit_price
     lineDiscount += i.discount
-    tax += inclusive ? (net * i.tax_rate) / (100 + i.tax_rate) : round2((net * i.tax_rate) / 100)
+    rated += net * i.tax_rate
   }
   const discount = lineDiscount + headerDiscount
-  if (!inclusive) {
-    tax = round2(tax)
-    return { gross: round2(gross), subtotal: round2(gross), discount: round2(discount), tax, total: round2(gross - discount + tax), inclusive }
-  }
-  const total = gross - discount
   const linesNet = gross - lineDiscount
-  if (headerDiscount > 0 && linesNet > 0) tax = (tax * total) / linesNet
-  tax = round2(tax)
-  return { gross: round2(gross), subtotal: round2(gross - tax), discount: round2(discount), tax, total: round2(total), inclusive }
+  return { gross: round2(gross), discount: round2(discount), net: round2(gross - discount), rate: linesNet > 0 ? rated / linesNet : 0 }
 }
+
+/** مبلغ الشبكة شامل ضريبته: الضريبة المستخرجة منه = النسبة على ما يقابله من صافي الفاتورة بالضبط */
+export const cardTax = (cardAmount: number, rate: number) => round2((cardAmount * rate) / (100 + rate))
+export const withCardTax = (net: number, rate: number) => round2(net + round2((net * rate) / 100))
+export const withoutCardTax = (amount: number, rate: number) => round2(amount - cardTax(amount, rate))

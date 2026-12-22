@@ -1,44 +1,69 @@
 /**
- * طباعة إيصال 80mm بدقة كاملة: يُنسخ الإيصال وحده إلى إطار مخفي بورق بعرض 80mm وبطول الإيصال بالضبط
- * (بلا هوامش ولا صفحات إضافية)، فتطبع الطابعة الحرارية أو «حفظ كـ PDF» نصاً وشعاراً متجهَين حادَّين.
+ * طباعة عنصر واحد (إيصال أو ملصقات باركود أو فاتورة A4) كاملاً دون اقتصاص.
+ * يُنسخ العنصر إلى جذر الصفحة خارج النوافذ المنبثقة (حدودها وتمريرها كانا يقصّان المحتوى، وبعض متصفحات
+ * الهاتف تطبع الصفحة الأصلية حتى لو طُلبت طباعة إطار داخلي)، ثم يُخفى كل ما عداه أثناء الطباعة.
+ *  - receipt: ورق 80mm بطول الإيصال بالضبط، وهامش داخلي 4.5mm لأن الطابعة الحرارية لا تطبع إلا ≈ 72mm من العرض.
+ *  - labels: يتكيّف مع عرض الورق (عمودان على 80mm، وأكثر على A4).
  */
-export async function printReceipt(elementId: string) {
+type PrintKind = 'receipt' | 'labels' | 'a4'
+let cleanup: (() => void) | null = null
+
+const PAGE: Record<PrintKind, string> = { receipt: '', labels: '@page{margin:4mm}', a4: '' }
+const AREA: Record<PrintKind, string> = {
+  receipt: 'width:80mm!important;padding:3mm 4.5mm 4mm!important',
+  labels: 'width:100%!important;padding:0!important',
+  a4: '',
+}
+
+export async function printArea(elementId: string, kind: PrintKind) {
   const src = document.getElementById(elementId)
   if (!src) return window.print()
+  cleanup?.()
 
-  const PX_PER_MM = 96 / 25.4
-  const frame = document.createElement('iframe')
-  frame.setAttribute('aria-hidden', 'true')
-  frame.style.cssText = 'position:fixed;inset-inline-end:0;bottom:0;width:80mm;height:10px;border:0;opacity:0;pointer-events:none'
-  document.body.appendChild(frame)
-  const doc = frame.contentDocument!
-  const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((n) => n.outerHTML).join('')
-  doc.open()
-  doc.write(`<!doctype html><html lang="${document.documentElement.lang || 'ar'}" dir="${document.documentElement.dir || 'rtl'}"><head><meta charset="utf-8">${styles}
-<style>html,body{margin:0;padding:0;background:#fff}
-#print-area{width:80mm!important;max-width:none!important;margin:0!important;padding:2mm 3mm 4mm!important;border:0!important;box-shadow:none!important;animation:none!important;
--webkit-print-color-adjust:exact;print-color-adjust:exact;visibility:visible!important;position:static!important}
-.no-print{display:none!important}</style></head><body></body></html>`)
-  doc.close()
+  const width = kind === 'receipt' ? '80mm' : kind === 'labels' ? '72mm' : '210mm'
+  const root = document.createElement('div')
+  root.id = 'print-root'
+  root.setAttribute('aria-hidden', 'true')
   const clone = src.cloneNode(true) as HTMLElement
   clone.classList.remove('paper-out')
-  doc.body.appendChild(clone)
+  root.appendChild(clone)
 
-  // انتظار الخطوط والصور (الترويسة SVG) قبل القياس والطباعة
-  await Promise.all([...doc.images].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = () => r(null) }))))
-  try { await (doc as any).fonts?.ready } catch { /* */ }
-  await new Promise((r) => setTimeout(r, 50))
+  const style = document.createElement('style')
+  const area = AREA[kind]
+  style.textContent = `
+@media screen{#print-root{position:fixed;top:0;left:-9999px;width:${width};visibility:hidden;pointer-events:none}#print-root>#${elementId}{${area}}}
+@media print{
+  html,body{margin:0!important;padding:0!important;min-height:0!important}
+  body>*:not(#print-root){display:none!important}
+  #print-root{display:block!important;position:static!important;visibility:visible!important}
+  #print-root *{visibility:visible!important}
+  #print-root .no-print{display:none!important}
+  #print-root>#${elementId}{position:static!important;max-width:none!important;margin:0!important;border:0!important;box-shadow:none!important;animation:none!important;overflow:visible!important;background-color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;${area}}
+}
+${PAGE[kind]}`
+  document.head.appendChild(style)
+  document.body.appendChild(root)
 
-  const heightMm = Math.ceil(clone.getBoundingClientRect().height / PX_PER_MM) + 2
-  const page = doc.createElement('style')
-  page.textContent = `@page{size:80mm ${heightMm}mm;margin:0}`
-  doc.head.appendChild(page)
+  // الإيصال ورق أبيض دائماً حتى لو كان النظام في الوضع الداكن
+  const wasDark = document.documentElement.classList.contains('dark')
+  document.documentElement.classList.remove('dark')
 
-  const win = frame.contentWindow!
-  const cleanup = () => setTimeout(() => frame.remove(), 500)
-  win.addEventListener('afterprint', cleanup, { once: true })
-  win.focus()
-  win.print()
-  // بعض المتصفحات لا ترسل afterprint
-  setTimeout(cleanup, 60_000)
+  await Promise.all([...root.querySelectorAll('img')].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = () => r(null) }))))
+  try { await document.fonts?.ready } catch { /* */ }
+
+  if (kind === 'receipt') {
+    const heightMm = Math.ceil(clone.getBoundingClientRect().height / (96 / 25.4)) + 3
+    style.textContent += `@page{size:80mm ${heightMm}mm;margin:0}`
+  }
+
+  cleanup = () => {
+    root.remove(); style.remove()
+    if (wasDark) document.documentElement.classList.add('dark')
+    window.removeEventListener('pointerdown', later, true); window.removeEventListener('keydown', later, true)
+    cleanup = null
+  }
+  // متصفحات الهاتف تجهّز المعاينة بعد عودة print()، فلا تُزال النسخة إلا عند أول تفاعل لاحق مع الصفحة
+  const later = () => cleanup?.()
+  window.print()
+  setTimeout(() => { window.addEventListener('pointerdown', later, true); window.addEventListener('keydown', later, true) }, 800)
 }

@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { useCompany, useSetting } from '@/hooks/useLookups'
 import { usePermission } from '@/hooks/usePermission'
 import { sharePdf } from '@/lib/sharePdf'
-import { printReceipt } from '@/lib/printReceipt'
+import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
@@ -57,7 +57,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
     <Modal open onClose={onClose} title={animate ? 'إتمام البيع' : `فاتورة ${data.invoice_no}`} size="sm"
       footer={<>
         <Button variant="secondary" disabled={!done || sharing} onClick={async () => { setSharing(true); try { await sharePdf('print-area', `invoice-${data.invoice_no}`, a4) } catch { window.alert('تعذّرت المشاركة، استخدم طباعة ← حفظ كـ PDF') } setSharing(false) }}><Share2 className="h-4 w-4" /> مشاركة PDF</Button>
-        <Button disabled={!done} onClick={() => (a4 ? window.print() : printReceipt('print-area'))}><Printer className="h-4 w-4" /> طباعة</Button>
+        <Button disabled={!done} onClick={() => void printArea('print-area', a4 ? 'a4' : 'receipt')}><Printer className="h-4 w-4" /> طباعة</Button>
       </>}>
 
       {animate && (
@@ -78,8 +78,8 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
 @media print{@page{size:A4;margin:0}#print-area.a4{width:210mm!important;max-width:none;height:297mm;padding:76mm 16mm 42mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`}</style>}
       <div className={clsx('mx-auto overflow-hidden', animate && 'max-w-[330px]')}>
         <div id="print-area" style={{ width: a4 ? '190mm' : undefined }}
-          className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 px-3 pb-3 shadow-md', animate && done && '!animate-none',
-            a4 ? 'a4 max-w-[560px] text-[12px]' : 'receipt80 max-w-[300px] text-[12.5px] font-medium text-[#2b1a0b]')}>
+          className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 pb-3 shadow-md', animate && done && '!animate-none',
+            a4 ? 'a4 max-w-[560px] text-[12px]' : 'receipt80 max-w-[320px] px-3 text-[12.5px] font-medium text-[#2b1a0b]')}>
           <div className="text-center">
             {/* ترويسة متجهة (SVG) من نموذج الفاتورة — حادة بأي حجم طباعة أو تكبير */}
             {!a4 && <img src="/branding/receipt/header.svg" alt={company?.name ?? 'هاشم للطيب'} className="mx-auto mb-1 block w-full" decoding="sync" />}
@@ -98,7 +98,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
                 <tr key={k}>
                   <td className="py-0.5">{i.name}{!noPrice && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
                   <td className="text-center">{fmtNum(i.qty)}</td>
-                  {!noPrice && <td className="text-end">{fmtMoney(i.line_total, false)}</td>}
+                  {!noPrice && <td className="text-end">{fmtMoney(i.qty * i.unit_price, false)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -106,9 +106,12 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           <hr className="my-2 border-dashed" />
           {data.note && <div className="mt-2 rounded bg-cream-100 p-2 text-center text-sm text-brand-800">{data.note}</div>}
           {!noPrice && <>
-          <Row l="المجموع قبل الضريبة" v={fmtMoney(data.subtotal)} />
+          <Row l="المجموع" v={fmtMoney(data.total - data.tax_amount + data.discount)} />
           {data.discount > 0 && <Row l="الخصم" v={`- ${fmtMoney(data.discount)}`} />}
-          {data.tax_amount > 0 && <Row l="ضريبة القيمة المضافة" v={fmtMoney(data.tax_amount)} />}
+          {data.tax_amount > 0 && <>
+            {data.discount > 0 && <Row l="الإجمالي قبل الضريبة" v={fmtMoney(data.total - data.tax_amount)} />}
+            <Row l="ضريبة القيمة المضافة" v={`+ ${fmtMoney(data.tax_amount)}`} />
+          </>}
           <div className="flex justify-between border-t border-dashed pt-1 text-sm font-bold"><span>الصافي</span><span>{fmtMoney(data.total)}</span></div>
           {!!data.returns_total && <>
             <Row l="المرتجعات" v={`- ${fmtMoney(data.returns_total)}`} />

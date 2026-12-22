@@ -4,8 +4,8 @@ import { Building2, Phone, Plus, Trash2, UserPlus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useCompany, useCurrencyInfo, useLatestRates, usePaymentMethods, useSetting } from '@/hooks/useLookups'
 import { useDebounce } from '@/hooks/useDebounce'
-import { useCart } from '@/store/cart.store'
-import { fmtFc, fmtMoney, round2 } from '@/lib/formatters'
+import { cardTax, useCart, withCardTax, withoutCardTax } from '@/store/cart.store'
+import { fmtFc, fmtMoney, fmtNum, round2 } from '@/lib/formatters'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Field'
@@ -13,8 +13,9 @@ import { Input, Select } from '@/components/ui/Field'
 /** amount بالعملة الأساسية دائماً؛ لطريقة دفع بعملة أجنبية يُرسل amount_fc وسعر الصرف أيضاً */
 export interface PaymentLine { payment_method_id: string; amount: number; received_amount: number; currency_code?: string | null; amount_fc?: number | null; exchange_rate?: number | null }
 
-export function PaymentDialog({ total, onClose, onConfirm, busy }: {
-  total: number; onClose: () => void; onConfirm: (payments: PaymentLine[]) => void; busy: boolean
+/** net = صافي الفاتورة قبل الضريبة. الضريبة (taxRate) تُضاف على المدفوع بالشبكة فقط */
+export function PaymentDialog({ net, taxRate, onClose, onConfirm, busy }: {
+  net: number; taxRate: number; onClose: () => void; onConfirm: (payments: PaymentLine[], sums: { tax: number; total: number }) => void; busy: boolean
 }) {
   const { data: methods } = usePaymentMethods()
   const { data: creditCfg } = useSetting<{ value: boolean }>('sales.allow_credit', { value: true })
@@ -38,7 +39,7 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
   useEffect(() => {
     if (methods?.length && lines.length === 0) {
       const cash = methods.find((m) => m.is_cash && !isForeign(m.currency_code)) ?? methods[0]
-      setLines([{ payment_method_id: cash.id, amount: total, received_amount: total }])
+      setLines([{ payment_method_id: cash.id, amount: net, received_amount: net }])
     }
   }, [methods]) // eslint-disable-line
 
@@ -58,6 +59,9 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
   const cleanPhone = (v: string) => v.replace(/[^0-9+]/g, '')
   const phoneOk = (v: string) => cleanPhone(v).replace('+', '').length >= 7
 
+  const isCard = (id: string) => methods?.find((m) => m.id === id)?.type === 'bank'
+  const tax = cardTax(lines.reduce((s, l) => s + (isCard(l.payment_method_id) ? Number(l.amount) || 0 : 0), 0), taxRate)
+  const total = round2(net + tax)
   const paid = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const received = round2(lines.reduce((s, l) => s + (Number(l.received_amount) || 0), 0))
   const remaining = round2(total - paid)
@@ -74,10 +78,13 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
   return (
     <Modal open onClose={onClose} title="إتمام الدفع" size="md"
       footer={<><Button variant="secondary" onClick={onClose}>رجوع</Button>
-        <Button variant="success" size="lg" loading={busy} disabled={overpaid || customerMissing || creditNeedsCustomer || creditBlocked || lines.some((l) => !(l.amount > 0) || (!!curOf(l.payment_method_id) && !(l.exchange_rate! > 0)))} onClick={() => onConfirm(lines)}>إتمام البيع</Button></>}>
+        <Button variant="success" size="lg" loading={busy} disabled={overpaid || customerMissing || creditNeedsCustomer || creditBlocked || lines.some((l) => !(l.amount > 0) || (!!curOf(l.payment_method_id) && !(l.exchange_rate! > 0)))} onClick={() => onConfirm(lines, { tax, total })}>إتمام البيع</Button></>}>
       <div className="mb-4 rounded-xl bg-brand-50 p-4 text-center">
         <div className="text-xs text-stone-500">المطلوب</div>
         <div className="text-3xl font-bold text-brand-700">{fmtMoney(total)}</div>
+        {tax > 0
+          ? <div className="mt-1 text-xs text-stone-600"><span>{fmtMoney(net)}</span> + <span>ضريبة الشبكة</span> {fmtNum(taxRate)}% <b>{fmtMoney(tax)}</b></div>
+          : taxRate > 0 && <div className="mt-1 text-xs text-stone-500">بدون ضريبة — تُضاف عند الدفع بالشبكة فقط</div>}
       </div>
 
       <div className="space-y-2">
@@ -85,8 +92,12 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2">
             <Select value={l.payment_method_id} onChange={(e) => {
               const id = e.target.value; const c = curOf(id); const r = c ? rates[c] ?? 0 : 0
-              update(i, c && r > 0 ? { payment_method_id: id, currency_code: c, exchange_rate: r, amount_fc: round2(l.amount / r), received_amount: l.amount }
-                : { payment_method_id: id, currency_code: null, amount_fc: null, exchange_rate: null })
+              // التبديل من/إلى الشبكة يضيف ضريبتها على مبلغ السطر أو يزيلها
+              const was = isCard(l.payment_method_id), now = isCard(id)
+              const amount = was === now ? l.amount : now ? withCardTax(l.amount, taxRate) : withoutCardTax(l.amount, taxRate)
+              const received_amount = was === now ? l.received_amount : amount
+              update(i, c && r > 0 ? { payment_method_id: id, currency_code: c, exchange_rate: r, amount_fc: round2(amount / r), amount, received_amount: amount }
+                : { payment_method_id: id, currency_code: null, amount_fc: null, exchange_rate: null, amount, received_amount })
             }}>
               {methods?.map((m) => <option key={m.id} value={m.id}>{m.name}{isForeign(m.currency_code) ? ` (${m.currency_code})` : ''}</option>)}
             </Select>
@@ -103,7 +114,10 @@ export function PaymentDialog({ total, onClose, onConfirm, busy }: {
           </div>
         ))}
         <div className="flex items-center gap-2 text-[11px] text-stone-400"><span className="flex-1">طريقة الدفع</span><span className="flex-1">المبلغ</span><span className="flex-1">المستلم</span><span className="w-8" /></div>
-        <Button size="sm" variant="secondary" onClick={() => setLines([...lines, { payment_method_id: methods?.[0]?.id ?? '', amount: Math.max(remaining, 0), received_amount: Math.max(remaining, 0) }])}>
+        <Button size="sm" variant="secondary" onClick={() => {
+          const id = methods?.[0]?.id ?? '', left = Math.max(remaining, 0), amount = isCard(id) ? withCardTax(left, taxRate) : left
+          setLines([...lines, { payment_method_id: id, amount, received_amount: amount }])
+        }}>
           <Plus className="h-4 w-4" /> إضافة طريقة دفع
         </Button>
       </div>
