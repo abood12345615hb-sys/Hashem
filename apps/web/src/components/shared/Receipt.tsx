@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useCompany, useSetting } from '@/hooks/useLookups'
 import { usePermission } from '@/hooks/usePermission'
-import { sharePdf } from '@/lib/sharePdf'
+import { buildPdf, preloadShare, shareFile } from '@/lib/sharePdf'
+import { isNative } from '@/lib/platform'
+import { toast } from '@/store/toast.store'
 import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
@@ -35,6 +37,11 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
   const [sharing, setSharing] = useState(false)
   const [done, setDone] = useState(!animate)
   const barcodeRef = useRef<SVGSVGElement | null>(null)
+  const pdfRef = useRef<{ key: string; file: File } | null>(null)
+  const [ready, setReady] = useState(false) // الملف جاهز وينتظر ضغطة المشاركة
+
+  useEffect(() => { if (data) preloadShare() }, [!!data]) // eslint-disable-line
+  useEffect(() => { pdfRef.current = null; setReady(false) }, [data, noPrice, a4])
 
   useEffect(() => {
     setDone(!animate)
@@ -53,11 +60,27 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
 
   if (!data) return null
 
+  const share = async () => {
+    const key = `${data.invoice_no}|${noPrice}|${a4}`
+    setSharing(true)
+    try {
+      if (pdfRef.current?.key !== key) pdfRef.current = { key, file: await buildPdf('print-area', `invoice-${data.invoice_no}`, a4) }
+      const r = await shareFile(pdfRef.current.file)
+      setReady(r === 'tap')
+      if (r === 'downloaded') toast.success('تم تنزيل ملف الفاتورة PDF')
+    } catch (e) {
+      console.error('share failed', e)
+      pdfRef.current = null
+      toast.error('تعذّر تجهيز ملف الفاتورة — أعد تحميل الصفحة وحاول مجدداً')
+    }
+    setSharing(false)
+  }
+
   return (
     <Modal open onClose={onClose} title={animate ? 'إتمام البيع' : `فاتورة ${data.invoice_no}`} size="sm"
       footer={<>
-        <Button variant="secondary" disabled={!done || sharing} onClick={async () => { setSharing(true); try { await sharePdf('print-area', `invoice-${data.invoice_no}`, a4) } catch { window.alert('تعذّرت المشاركة، استخدم طباعة ← حفظ كـ PDF') } setSharing(false) }}><Share2 className="h-4 w-4" /> مشاركة PDF</Button>
-        <Button disabled={!done} onClick={() => void printArea('print-area', a4 ? 'a4' : 'receipt')}><Printer className="h-4 w-4" /> طباعة</Button>
+        <Button variant={ready ? 'success' : 'secondary'} loading={sharing} disabled={!done || sharing} onClick={() => void share()}><Share2 className="h-4 w-4" /> {ready ? 'الملف جاهز — اضغط للمشاركة' : 'مشاركة PDF'}</Button>
+        <Button disabled={!done} onClick={() => (isNative() ? void share() : void printArea('print-area', a4 ? 'a4' : 'receipt'))}><Printer className="h-4 w-4" /> طباعة</Button>
       </>}>
 
       {animate && (
@@ -104,7 +127,6 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
             </tbody>
           </table>
           <hr className="my-2 border-dashed" />
-          {data.note && <div className="mt-2 rounded bg-cream-100 p-2 text-center text-sm text-brand-800">{data.note}</div>}
           {!noPrice && <>
           <Row l="المجموع" v={fmtMoney(data.total - data.tax_amount + data.discount)} />
           {data.discount > 0 && <Row l="الخصم" v={`- ${fmtMoney(data.discount)}`} />}
@@ -122,6 +144,8 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           {data.change_amount > 0 && <Row l="الباقي للعميل" v={fmtMoney(data.change_amount)} />}
           {data.remaining > 0 && <Row l="المتبقي (آجل)" v={fmtMoney(data.remaining)} />}
           </>}
+
+          {data.note && <div className="mt-2 whitespace-pre-line break-words rounded border border-dashed border-stone-400 px-2 py-1.5"><b>ملاحظة الفاتورة:</b> {data.note}</div>}
 
           {company?.return_policy_text && (
             a4 ? (

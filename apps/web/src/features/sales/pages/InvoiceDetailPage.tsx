@@ -82,6 +82,7 @@ export default function InvoiceDetailPage() {
     subtotal: Number(inv.subtotal), discount: Number(inv.discount), tax_amount: Number(inv.tax_amount), total: Number(inv.total),
     paid_amount: Number(inv.paid_amount), change_amount: Number(inv.change_amount), remaining: Number(inv.remaining),
     payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
+    note: inv.note,
     ...(returnsValue > 0 ? { returns_total: returnsValue, refunded: refundedCash, net_after_returns: netAfter } : {}),
   })
 
@@ -123,6 +124,8 @@ export default function InvoiceDetailPage() {
           <div key={l} className="card p-3"><div className="text-xs text-stone-500">{l}</div><div className="mt-1 font-semibold">{v}</div></div>
         ))}
       </div>
+
+      {inv.note && <div className="card mb-4 p-3 text-sm"><div className="text-xs text-stone-500">ملاحظة</div><div className="mt-1 whitespace-pre-line font-semibold">{inv.note}</div></div>}
 
       <DataTable columns={cols} rows={inv.items} />
 

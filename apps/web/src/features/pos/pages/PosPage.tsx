@@ -251,7 +251,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       await enqueueSale(payload, sums.total)
       offlineReceipt(client_ref, payments, sums)
       toast.info('لا يوجد اتصال — حُفظ البيع وسيُرفع تلقائياً عند عودة الإنترنت')
-      cart.clear(); setPayOpen(false)
+      cart.clear(); setInvoiceNote(''); setPayOpen(false)
       return
     }
 
@@ -284,10 +284,12 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         change_amount: Number(inv.change_amount),
         remaining: Number(inv.remaining),
         payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
+        note: inv.note,
       })
     }
     toast.success(`تم البيع: ${data.invoice_no}`)
     cart.clear()
+    setInvoiceNote('')
     setPayOpen(false)
     ;['pos-stock', 'sales', 'sales_orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
   }
@@ -384,7 +386,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
           </div>
           <div className="flex gap-1">
             {cart.items.length > 0 && (
-              <Button size="sm" variant="ghost" className="text-red-600" onClick={() => cart.clear()}>
+              <Button size="sm" variant="ghost" className="text-red-600" onClick={() => { cart.clear(); setInvoiceNote('') }}>
                 <XCircle className="h-4 w-4" /> تفريغ
               </Button>
             )}
@@ -468,7 +470,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
           <div className={`text-[11px] ${discountOver ? 'font-bold text-red-600' : 'text-stone-500'}`}>
             {globalPct ? `خصم موحد ${globalPct}٪ محدد من الإدارة` : posDiscount?.mode === 'off' ? 'الخصم موقوف من الإدارة' : discountLimit === null ? 'خصم بلا سقف (صلاحية الإدارة)' : discountLimit === 0 ? 'الخصم غير مفعّل — يحدد المدير سقف الخصم' : `أقصى خصم مسموح ${discountLimit}٪ (${fmtMoney(Math.floor(totals.gross * discountLimit * 10) / 1000)})`}
           </div>
-          <Input placeholder="ملاحظة (تظهر في الفاتورة)" value={invoiceNote} onChange={(e) => setInvoiceNote(e.target.value)} className="text-sm" />
+          <Input placeholder="ملاحظة (تظهر في الفاتورة)" maxLength={500} value={invoiceNote} onChange={(e) => setInvoiceNote(e.target.value)} className="text-sm" />
           </div>}
           <div className="flex justify-between text-2xl font-bold text-brand-700">
             <span>الصافي</span>

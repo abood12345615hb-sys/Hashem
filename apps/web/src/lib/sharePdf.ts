@@ -1,8 +1,23 @@
-/** يحوّل عنصر الفاتورة إلى PDF عالي الدقة ويشاركه (واتساب وغيره)، أو ينزّله إن لم يدعم الجهاز المشاركة.
- *  الدقة: الصورة تُرسم بأربعة أضعاف حجم الشاشة (≈ 380 نقطة/بوصة لإيصال 80mm) وتُحفظ PNG بلا ضغط مُتلِف،
- *  فتبقى الحروف والشعار والباركود حادة عند التكبير أو الطباعة من الهاتف. */
-export async function sharePdf(elementId: string, name: string, a4: boolean) {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
+import { isNative } from './platform'
+
+/** تحميل مكتبتي الرسم مسبقاً عند فتح الفاتورة، حتى لا يستهلك تنزيلهما مهلة المشاركة على اتصال بطيء */
+const loadLibs = () => Promise.all([import('html2canvas'), import('jspdf')])
+export const preloadShare = () => { loadLibs().catch(() => undefined) }
+
+/** يحوّل عنصر الفاتورة إلى ملف PDF عالي الدقة.
+ *  الصورة تُرسم بأربعة أضعاف حجم الشاشة (≈ 380 نقطة/بوصة لإيصال 80mm) وتُضمَّن JPEG بجودة عالية: يدخل الملف كما هو،
+ *  بينما PNG كان يُفكّ ويُعاد ضغطه داخل الصفحة فيستغرق ثوانيَ على الهاتف وتنتهي مهلة المشاركة. */
+export async function buildPdf(elementId: string, name: string, a4: boolean): Promise<File> {
+  try {
+    return await render(elementId, name, a4, a4 ? 3 : 4)
+  } catch (e) {
+    console.warn('sharePdf: retry with lower scale', e)
+    return render(elementId, name, a4, 2) // هاتف ضعيف الذاكرة
+  }
+}
+
+async function render(elementId: string, name: string, a4: boolean, maxScale: number): Promise<File> {
+  const [{ default: html2canvas }, { jsPDF }] = await loadLibs()
   const src = document.getElementById(elementId)!
   // نسخة خارج النافذة بعرض الورق وهوامش داخلية: لا يقصّها إطار النافذة ولا تلتصق الكتابة بحافة الورقة
   const host = document.createElement('div')
@@ -23,7 +38,7 @@ export async function sharePdf(elementId: string, name: string, a4: boolean) {
   // حد أعلى لعدد البكسلات حتى لا تفشل الأجهزة ضعيفة الذاكرة (Safari: ≈ 16 مليون بكسل)
   const maxPx = 14_000_000
   const area = el.offsetWidth * el.offsetHeight
-  const scale = Math.max(2, Math.min(a4 ? 3 : 4, Math.sqrt(maxPx / Math.max(area, 1))))
+  const scale = Math.max(2, Math.min(maxScale, Math.sqrt(maxPx / Math.max(area, 1))))
   let canvas: HTMLCanvasElement
   try {
     canvas = await html2canvas(el, { scale, useCORS: true, backgroundColor: '#ffffff', logging: false, onclone: (d) => d.documentElement.classList.remove('dark') })
@@ -31,8 +46,53 @@ export async function sharePdf(elementId: string, name: string, a4: boolean) {
   const w = a4 ? 210 : 80
   const h = (canvas.height * w) / canvas.width
   const pdf = new jsPDF({ unit: 'mm', format: [w, h], orientation: h >= w ? 'p' : 'l', compress: true })
-  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, w, h, undefined, 'FAST')
-  const file = new File([pdf.output('blob')], `${name}.pdf`, { type: 'application/pdf' })
-  if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] })
-  else pdf.save(file.name)
+  const img = canvas.toDataURL('image/jpeg', 0.95)
+  canvas.width = canvas.height = 0 // تحرير الذاكرة فوراً (iOS)
+  if (!img.startsWith('data:image/jpeg')) throw new Error('canvas export failed')
+  pdf.addImage(img, 'JPEG', 0, 0, w, h)
+  return new File([pdf.output('blob')], `${name}.pdf`, { type: 'application/pdf' })
+}
+
+/** shared: فُتحت نافذة المشاركة · cancelled: أغلقها المستخدم · downloaded: نُزّل الملف (الجهاز لا يدعم المشاركة)
+ *  tap: الملف جاهز لكن المتصفح يشترط ضغطة جديدة (انتهت مهلة الضغطة الأولى) */
+export type ShareResult = 'shared' | 'cancelled' | 'downloaded' | 'tap'
+
+export async function shareFile(file: File): Promise<ShareResult> {
+  if (isNative()) return shareNative(file)
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return 'shared'
+    } catch (e) {
+      const n = (e as DOMException)?.name
+      if (n === 'AbortError') return 'cancelled'
+      if (n === 'NotAllowedError') return 'tap'
+      // أي رفض آخر من النظام: يُنزَّل الملف بدل الفشل
+    }
+  }
+  const url = URL.createObjectURL(file)
+  const a = document.createElement('a')
+  a.href = url; a.download = file.name
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return 'downloaded'
+}
+
+/** تطبيق الهاتف: WebView لا يدعم navigator.share ولا تنزيل blob، فيُحفظ الملف مؤقتاً ويُفتح بنافذة مشاركة النظام */
+async function shareNative(file: File): Promise<ShareResult> {
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
+  const data = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).split(',')[1])
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(file)
+  })
+  const { uri } = await Filesystem.writeFile({ path: file.name, data, directory: Directory.Cache })
+  try {
+    await Share.share({ title: file.name, files: [uri], dialogTitle: file.name })
+    return 'shared'
+  } catch (e) {
+    if (/cancel/i.test(String((e as Error)?.message))) return 'cancelled'
+    throw e
+  }
 }
