@@ -14,7 +14,7 @@ import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
-  /** no_price: أكياس وبوكسات — تظهر في الفاتورة ولا تدخل في إجمالي الكمية */
+  /** no_price: أكياس وبوكسات — تُخصم من المخزون ولا تظهر في الفاتورة ولا في إجمالي الكمية */
   items: { name: string; qty: number; unit_price: number; line_total: number; no_price?: boolean }[]
   subtotal: number; discount: number; tax_amount: number; total: number
   paid_amount: number; change_amount: number; remaining: number
@@ -121,11 +121,11 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           <table className="w-full">
             <thead><tr className="border-b border-dashed"><th className="text-start">الصنف</th><th>كمية</th>{!noPrice && <th className="text-end">المبلغ</th>}</tr></thead>
             <tbody>
-              {data.items.map((i, k) => (
+              {data.items.filter((i) => !i.no_price).map((i, k) => (
                 <tr key={k}>
-                  <td className="py-0.5">{i.name}{!noPrice && !i.no_price && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
+                  <td className="py-0.5">{i.name}{!noPrice && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
                   <td className="text-center">{fmtNum(i.qty)}</td>
-                  {!noPrice && <td className="text-end">{i.no_price ? '—' : fmtMoney(i.qty * i.unit_price, false)}</td>}
+                  {!noPrice && <td className="text-end">{fmtMoney(i.qty * i.unit_price, false)}</td>}
                 </tr>
               ))}
             </tbody>

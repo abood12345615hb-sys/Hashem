@@ -207,7 +207,8 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const offlineReceipt = (ref: string, payments: PaymentLine[], sums: { tax: number; total: number }) => {
     const paid = payments.reduce((a, p) => a + p.amount, 0), recv = payments.reduce((a, p) => a + p.received_amount, 0)
     const mName = (id: string) => qc.getQueryData<any[]>(['payment_methods'])?.find((m) => m.id === id)?.name ?? ''
-    setReceipt({
+    // سلة أكياس أو بوكسات فقط: تُخصم من المخزون بلا فاتورة للعميل
+    if (saleItems.some((i) => !i.no_price)) setReceipt({
       invoice_no: `OFF-${ref.slice(0, 8).toUpperCase()}`, invoice_date: new Date().toISOString(), branch: branchName, cashier,
       customer: cart.customer?.name,
       items: saleItems.map((i) => ({ name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount, no_price: i.no_price })),
@@ -273,7 +274,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       )
       .eq('id', data.id)
       .single()
-    if (inv) {
+    if (inv && inv.items.some((i: any) => !i.product?.no_price)) {
       setReceipt({
         invoice_no: inv.invoice_no,
         invoice_date: inv.invoice_date,
