@@ -65,7 +65,9 @@ export default function DashboardPage() {
   const kpis = useQuery({ queryKey: ['dash-kpis', branchId], queryFn: async () => { const { data, error } = await br(supabase.from('v_dashboard_kpis').select('*')); if (error) throw error; return (data ?? []) as any[] } })
   const daily = useQuery({ queryKey: ['dash-daily', branchId, r.from, r.to], queryFn: async () => { const { data, error } = await br(supabase.from('v_sales_daily').select('*').gte('day', r.from).lte('day', r.to)); if (error) throw error; return (data ?? []) as any[] } })
   const dailyPrev = useQuery({ queryKey: ['dash-daily-prev', branchId, prev.from, prev.to], queryFn: async () => { const { data, error } = await br(supabase.from('v_sales_daily').select('*').gte('day', prev.from).lte('day', prev.to)); if (error) throw error; return (data ?? []) as any[] } })
-  const twoDays = useQuery({ queryKey: ['dash-2days', branchId], queryFn: async () => { const { data } = await br(supabase.from('v_sales_daily').select('day,total').gte('day', addDays(today, -1)).lte('day', today)); return (data ?? []) as any[] } })
+  // اليوم وأمس موجودان غالباً ضمن الفترتين المحمّلتين؛ الطلب المستقل للفترات التي لا تشملهما أو الطويلة فقط
+  const covered = r.to >= today && prev.from <= addDays(today, -1) && len <= 62
+  const twoDays = useQuery({ queryKey: ['dash-2days', branchId], enabled: !covered, queryFn: async () => { const { data } = await br(supabase.from('v_sales_daily').select('day,total').gte('day', addDays(today, -1)).lte('day', today)); return (data ?? []) as any[] } })
 
   const top = useQuery({
     queryKey: ['dash-top', branchId],
@@ -77,7 +79,8 @@ export default function DashboardPage() {
       return [...m.values()].sort((a, b) => b.qty - a.qty).slice(0, 6)
     },
   })
-  const low = useQuery({ queryKey: ['dash-low', branchId], queryFn: async () => ((await br(supabase.from('v_low_stock').select('product_name,branch_name,qty_on_hand,is_out').limit(6))).data ?? []) as any[] })
+  // القائمة والعدد الكلي من طلب واحد
+  const low = useQuery({ queryKey: ['dash-low', branchId], queryFn: async () => { const { data, count } = await br(supabase.from('v_low_stock').select('product_name,branch_name,qty_on_hand,is_out', { count: 'exact' }).limit(6)); return { rows: (data ?? []) as any[], count: (count ?? 0) as number } } })
   const staff = useQuery({
     queryKey: ['dash-staff', branchId],
     queryFn: async () => {
@@ -99,14 +102,13 @@ export default function DashboardPage() {
     queryFn: async () => {
       const h = { count: 'exact' as const, head: true }
       const cnt = async (build: () => any, ok: boolean): Promise<number | null> => (ok ? ((await build()).count ?? 0) : null)
-      const [req, trf, shifts, due, lowC] = await Promise.all([
+      const [req, trf, shifts, due] = await Promise.all([
         cnt(() => br(supabase.from('stock_requests').select('id', h).in('status', ['new', 'under_review'])), can('requests', 'view')),
         cnt(() => br(supabase.from('stock_transfers').select('id', h).in('status', ['issued', 'in_transit', 'has_difference'])), can('transfers', 'view')),
         cnt(() => br(supabase.from('shifts').select('id', h).eq('status', 'open')), can('shifts', 'view')),
         cnt(() => supabase.from('purchase_invoices').select('id', h).eq('status', 'posted').gt('remaining', 0), can('purchases', 'view')),
-        cnt(() => br(supabase.from('v_low_stock').select('product_id', h)), can('inventory', 'view')),
       ])
-      return { req, trf, shifts, due, lowC }
+      return { req, trf, shifts, due }
     },
   })
 
@@ -130,8 +132,9 @@ export default function DashboardPage() {
   const salesPrev = series.reduce((s, x) => s + x.prev, 0)
   const invoices = (daily.data ?? []).reduce((s, x: any) => s + Number(x.invoices_count), 0)
   const sparkSales = series.slice(-30).map((x) => x.total)
-  const yesterday = (twoDays.data ?? []).filter((x: any) => x.day === addDays(today, -1)).reduce((s, x: any) => s + Number(x.total), 0)
-  const todayTotal = (twoDays.data ?? []).filter((x: any) => x.day === today).reduce((s, x: any) => s + Number(x.total), 0) || k.salesToday
+  const recentDays: any[] = covered ? [...(daily.data ?? []), ...(dailyPrev.data ?? [])] : (twoDays.data ?? [])
+  const yesterday = recentDays.filter((x: any) => x.day === addDays(today, -1)).reduce((s, x: any) => s + Number(x.total), 0)
+  const todayTotal = recentDays.filter((x: any) => x.day === today).reduce((s, x: any) => s + Number(x.total), 0) || k.salesToday
 
   const ranking = useMemo(() => {
     const m = new Map<string, number>()
@@ -146,7 +149,7 @@ export default function DashboardPage() {
   const todoItems: { label: string; n: number | null | undefined; to: string; icon: LucideIcon; tone: string }[] = [
     { label: 'طلبات بضاعة بانتظار القرار', n: todo.data?.req, to: '/requests', icon: ClipboardList, tone: 'text-sky-700 bg-sky-100' },
     { label: 'تحويلات قيد التنفيذ / باختلاف', n: todo.data?.trf, to: '/transfers', icon: Truck, tone: 'text-violet-700 bg-violet-100' },
-    { label: 'منتجات منخفضة أو نافدة', n: todo.data?.lowC, to: '/inventory/main', icon: AlertTriangle, tone: 'text-amber-700 bg-amber-100' },
+    { label: 'منتجات منخفضة أو نافدة', n: can('inventory', 'view') ? low.data?.count : null, to: '/inventory/main', icon: AlertTriangle, tone: 'text-amber-700 bg-amber-100' },
     { label: 'فواتير شراء غير مسددة', n: todo.data?.due, to: '/purchases', icon: Receipt, tone: 'text-red-700 bg-red-100' },
     { label: 'ورديات مفتوحة الآن', n: todo.data?.shifts, to: '/shifts', icon: Clock, tone: 'text-emerald-700 bg-emerald-100' },
   ].filter((t) => t.n !== null && t.n !== undefined)
@@ -275,9 +278,9 @@ export default function DashboardPage() {
         </Panel>
 
         <Panel title="تنبيهات المخزون" subtitle="منخفضة ونافدة" delay={280} link={can('inventory') ? { to: '/inventory/main', label: 'المخزن' } : undefined}>
-          {low.isLoading ? <Skeleton className="h-48 w-full" /> : !low.data?.length ? <Empty icon text="كل المنتجات بكميات كافية" /> : (
+          {low.isLoading ? <Skeleton className="h-48 w-full" /> : !low.data?.rows.length ? <Empty icon text="كل المنتجات بكميات كافية" /> : (
             <ul className="divide-y divide-cream-200">
-              {low.data.map((p: any, i: number) => (
+              {low.data.rows.map((p: any, i: number) => (
                 <li key={i} className="flex items-center justify-between py-2.5">
                   <div className="min-w-0"><div className="truncate text-sm font-semibold text-brand-800">{p.product_name}</div><div className="text-xs text-brand-300">{p.branch_name}</div></div>
                   <Badge tone={p.is_out ? 'red' : 'amber'}>{p.is_out ? 'نافد' : `${fmtNum(p.qty_on_hand)} متبقي`}</Badge>

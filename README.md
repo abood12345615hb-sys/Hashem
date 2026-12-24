@@ -159,9 +159,8 @@ npm run cap:android   # يفتح Android Studio
 
 ## هياكل التحميل (Skeleton screens) — الإصدار 8.5
 - لا مؤشرات دوران في الشاشات: أثناء التحميل تظهر أشكال بنفس تخطيط الشاشة مع وميض خفيف (يتوقف لمن فعّل «تقليل الحركة»).
-- المكونات في `components/ui/Skeleton.tsx`: `TableSkeleton` (بعدد أعمدة الجدول)، `PageSkeleton`، `DetailSkeleton`، `ReportSkeleton`، `ListSkeleton`، `FeedSkeleton`، `PosSkeleton`، `StatCardsSkeleton`، `FormCardSkeleton`، `AppShellSkeleton`.
+- المكونات في `components/ui/Skeleton.tsx`: `TableSkeleton` (بعدد أعمدة الجدول)، `PageSkeleton`، `DetailSkeleton`، `ReportSkeleton`، `ListSkeleton`، `PosSkeleton`، `StatCardsSkeleton`، `FormCardSkeleton`، `AppShellSkeleton`.
 - مطبّقة على: كل الجداول، تحميل كل شاشة، التحقق من الجلسة، صفحات التفاصيل، التقارير المالية، نقطة البيع، الإشعارات، نتائج البحث عن المنتجات والفواتير، الإعدادات، الأدوار، نموذج المنتج، وشاشة الإقلاع في `index.html`.
-- `Spinner` القديم صار يعرض `PageSkeleton` لأي استخدام متبقٍ.
 
 ## الفحص الشامل لكل الأدوار (patch_10، patch_11)
 - **فحص الواجهة مقابل قاعدة البيانات** (السكربتان في `supabase/tests/`):

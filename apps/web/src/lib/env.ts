@@ -23,10 +23,6 @@ export const envReady = valid(url, key)
 export function saveSupabaseConfig(u: string, k: string) {
   localStorage.setItem(LS_KEY, JSON.stringify({ url: u.trim().replace(/\/+$/, ''), key: k.trim() }))
 }
-export function clearSupabaseConfig() {
-  try { localStorage.removeItem(LS_KEY) } catch { /* ignore */ }
-}
-export const isStoredConfig = envReady && !useEnv
 
 /** يتحقق فعلياً من الاتصال بالمشروع قبل الحفظ */
 export async function testSupabase(u: string, k: string): Promise<string | null> {

@@ -8,7 +8,7 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
-import { saveBrandingCache, saveSetting, useBranches, useSetting } from '@/hooks/useLookups'
+import { saveBrandingCache, saveSetting, useBranches, useCompany, useSetting } from '@/hooks/useLookups'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
@@ -69,7 +69,7 @@ export default function SettingsPage() {
 
 function CompanyTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient()
-  const { data, isLoading } = useQuery({ queryKey: ['company-full'], queryFn: async () => (await supabase.from('company_profile').select('*').limit(1).maybeSingle()).data })
+  const { data, isLoading } = useCompany()
   const [f, setF] = useState<any>({
     name: '', name_en: '', tax_number: '', phone: '', mobile: '', address: '', invoice_footer: '', logo_url: '',
     commercial_register: '', po_box: '', postal_code: '', social_handle: '', qr_store_url: '', qr_social_url: '', return_policy_text: '',
@@ -85,7 +85,7 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
     if (res.error) { toast.error(errMsg(res.error)); return false }
     setF((s: any) => ({ ...s, logo_url: url ?? '' }))
     saveBrandingCache({ name: f.name || data?.name, logo_url: url })
-    ;['company', 'company-full', 'branding'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+    ;['company', 'branding'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
     return true
   }
   const upload = async (file: File) => {
@@ -108,7 +108,7 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
     const res = data?.id ? await supabase.from('company_profile').update(payload).eq('id', data.id) : await supabase.from('company_profile').insert(payload)
     setBusy(false)
     if (res.error) return toast.error(errMsg(res.error))
-    toast.success('تم الحفظ'); saveBrandingCache({ name: f.name, logo_url: f.logo_url || null }); qc.invalidateQueries({ queryKey: ['company'] }); qc.invalidateQueries({ queryKey: ['company-full'] }); qc.invalidateQueries({ queryKey: ['branding'] })
+    toast.success('تم الحفظ'); saveBrandingCache({ name: f.name, logo_url: f.logo_url || null }); qc.invalidateQueries({ queryKey: ['company'] }); qc.invalidateQueries({ queryKey: ['branding'] })
   }
   if (isLoading) return <FormCardSkeleton fields={6} />
   return (

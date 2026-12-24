@@ -45,7 +45,6 @@ export const fmtTime = (d: string | Date | null | undefined) => (d ? ltr(tOnly.f
 
 /** تقريب المبالغ بدقة العملة الأساسية (3 خانات للريال العماني). الاسم محفوظ للتوافق مع الشاشات القائمة. */
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000
-export const roundMoney = round2
 
 export const toISODate = (d: Date) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000)

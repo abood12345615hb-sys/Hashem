@@ -59,27 +59,24 @@ async function loadProfile(uid: string) {
 async function loadProfileRemote(uid: string) {
   const { data: p, error } = await supabase
     .from('profiles')
-    .select('*, role:roles(code,name,all_branches), branch:branches(name,type)')
+    // طلب واحد للملف وصلاحيات الدور والصلاحيات الخاصة: ثلاثة طلبات متتالية كانت تؤخر الفتح على الشبكات البطيئة
+    .select('*, role:roles(code,name,all_branches,role_permissions(permission:permissions(module,action))), branch:branches(name,type), user_permissions(effect,permission:permissions(module,action))')
     .eq('id', uid)
     .single()
   if (error && isNetworkError(error)) throw error
   if (error || !p) throw new Error('لا يوجد ملف مستخدم مرتبط بهذا الحساب')
   if (!p.is_active) throw new Error('هذا الحساب موقوف')
 
-  const { data: rp } = await supabase
-    .from('role_permissions')
-    .select('permission:permissions(module,action)')
-    .eq('role_id', p.role_id)
+  const { user_permissions: up, role: { role_permissions: rp, ...role }, ...rest } = p as any
   const perms = new Set<string>(
     (rp ?? []).map((r: any) => `${r.permission?.module}:${r.permission?.action}`),
   )
   // صلاحيات خاصة بهذا المستخدم: grant تضيف، deny تسحب (نفس منطق has_permission في الخادم)
-  const { data: up } = await supabase.from('user_permissions').select('effect, permission:permissions(module,action)').eq('user_id', uid)
   ;(up ?? []).forEach((r: any) => {
     const k = `${r.permission?.module}:${r.permission?.action}`
     if (r.effect === 'grant') perms.add(k); else perms.delete(k)
   })
-  return { profile: p as Profile, permissions: perms }
+  return { profile: { ...rest, role } as Profile, permissions: perms }
 }
 
 export const useAuth = create<AuthState>((set, get) => ({

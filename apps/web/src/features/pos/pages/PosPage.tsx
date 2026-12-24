@@ -60,9 +60,9 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     })
   }, [qc])
 
-  // نسخة كاملة من المنتجات للعمل دون اتصال (بحث وباركود محلي)
-  const { data: allProducts } = useQuery({
-    queryKey: ['pos-all-products'], staleTime: 10 * 60_000, networkMode: 'always',
+  // نسخة كاملة من المنتجات: البحث والفئات والباركود منها مباشرة، وتتجدد كل دقيقتين كأسعار البيع
+  const { data: allProducts, isLoading: allLoading } = useQuery({
+    queryKey: ['pos-all-products'], refetchInterval: 120_000, networkMode: 'always',
     queryFn: () => withCache('pos-all-products', async () => {
       const { data, error } = await supabase.from('products').select('id,name,barcode,sku,retail_price,image_url,category_id,tax:tax_rates(rate)').eq('is_active', true).order('name').limit(5000)
       if (error) throw error
@@ -72,9 +72,14 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const localFilter = (q: string, cat: string) => (allProducts ?? []).filter((p: any) => (!cat || p.category_id === cat)
     && (!q || `${p.name} ${p.barcode ?? ''} ${p.sku ?? ''}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 60)
 
+  // الخادم يعيد 1000 صف كحد أقصى: عند بلوغه قد تكون النسخة ناقصة فيُبحث في الخادم
+  const localReady = !!allProducts && allProducts.length < 1000
+
   // المنتجات
-  const { data: products, isLoading } = useQuery({
+  const localProducts = useMemo(() => (localReady ? localFilter(dSearch, category) : undefined), [localReady, allProducts, dSearch, category]) // eslint-disable-line
+  const { data: remoteProducts, isLoading: remoteLoading } = useQuery({
     queryKey: ['pos-products', dSearch, category, off.online],
+    enabled: !allLoading && !localReady,
     networkMode: 'always',
     queryFn: async () => {
       if (!navigator.onLine && allProducts) return localFilter(dSearch, category)
@@ -91,6 +96,8 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       return data ?? []
     },
   })
+  const products: any[] | undefined = localProducts ?? remoteProducts
+  const isLoading = allLoading || (!localReady && remoteLoading)
 
   // مخزون الفرع (المتاح = الحالي - المحجوز)
   const { data: stock } = useQuery({
@@ -163,8 +170,10 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     const c = code.trim()
     if (!c) return
     let p: any
-    if (!navigator.onLine) p = (allProducts ?? []).find((x: any) => x.barcode === c || x.sku === c)
-    else {
+    const all = allProducts ?? []
+    // كما في الخادم: الباركود أولاً ثم رمز الصنف. ما لا يوجد محلياً (منتج أضيف للتو) يُطلب من الخادم
+    if (localReady || !navigator.onLine) p = all.find((x: any) => x.barcode === c) ?? all.find((x: any) => x.sku === c)
+    if (!p && navigator.onLine) {
       // eq منفصلة حتى لا تكسر الفواصل والأقواس في نص البحث صيغة الاستعلام
       for (const col of ['barcode', 'sku']) {
         const { data } = await supabase.from('products').select('id,name,barcode,sku,retail_price,tax:tax_rates(rate)')
