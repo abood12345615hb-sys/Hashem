@@ -61,6 +61,11 @@ export const useActiveList = (table: string, columns: string, orderBy: string, f
 export const useSuppliers = () => useActiveList('suppliers', 'id,name,currency_code,payment_terms_days', 'name')
 export const useExpenseCategories = () => useActiveList('expense_categories', 'id,name,kind', 'name')
 export const useIncomeTypes = () => useActiveList('income_types', 'id,name', 'name')
+/** أسماء الموظفين لخانة العمولة في المصروفات (تعمل لحسابات البوثات أيضاً) */
+export const useExpenseEmployees = (enabled: boolean) => useQuery({
+  queryKey: ['expense-employees'], enabled, staleTime: 5 * 60_000,
+  queryFn: async () => { const { data, error } = await supabase.rpc('fn_expense_employees'); if (error) throw error; return (data ?? []) as { id: string; full_name: string }[] },
+})
 export const useActiveEmployees = () => useActiveList('employees', 'id,full_name', 'full_name', { status: 'active' })
 
 export const useCompany = () =>

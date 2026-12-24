@@ -10,6 +10,7 @@ import { fetchProductPrices, useCanViewCost, useCanViewWholesale } from '@/lib/c
 export interface PickedProduct {
   id: string; name: string; barcode: string | null; sku: string
   cost_price: number; wholesale_price: number; retail_price: number
+  no_price?: boolean
 }
 
 /**
@@ -28,7 +29,7 @@ export function ProductPicker({ onPick, placeholder = 'ابحث عن منتج (�
     queryFn: async () => {
       const { data, error } = await supabase
         .from('products')
-        .select('id,name,barcode,sku,retail_price')
+        .select('id,name,barcode,sku,retail_price,no_price')
         .eq('is_active', true)
         .order('name')
         .limit(2000)
@@ -74,7 +75,7 @@ export function ProductPicker({ onPick, placeholder = 'ابحث عن منتج (�
               <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-start text-sm hover:bg-brand-50 active:bg-brand-100"
                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPick(p) }}>
                 <span className="min-w-0 flex-1 truncate">{p.name} <span className="text-xs text-stone-400">{p.barcode ?? p.sku}</span></span>
-                {(priceField === 'retail_price' || (priceField === 'cost_price' ? canCost : canWholesale)) && <span className="shrink-0 text-xs text-stone-500">{fmtMoney(p[priceField])}</span>}
+                {(priceField === 'retail_price' || (priceField === 'cost_price' ? canCost : canWholesale)) && <span className="shrink-0 text-xs text-stone-500">{p.no_price ? 'بدون سعر' : fmtMoney(p[priceField])}</span>}
               </button>
             </li>
           ))}

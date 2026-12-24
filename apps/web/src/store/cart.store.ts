@@ -10,6 +10,7 @@ export interface CartItem {
   discount: number // خصم السطر (قيمة)
   tax_rate: number
   max_qty: number // المتاح في الفرع
+  no_price?: boolean // أكياس وبوكسات: بلا سعر ولا خصم
 }
 
 export interface CartCustomer { id: string | null; name: string; phone: string | null }

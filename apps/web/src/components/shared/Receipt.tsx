@@ -14,7 +14,8 @@ import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
-  items: { name: string; qty: number; unit_price: number; line_total: number }[]
+  /** no_price: أكياس وبوكسات — تظهر في الفاتورة ولا تدخل في إجمالي الكمية */
+  items: { name: string; qty: number; unit_price: number; line_total: number; no_price?: boolean }[]
   subtotal: number; discount: number; tax_amount: number; total: number
   paid_amount: number; change_amount: number; remaining: number
   payments?: { method: string; amount: number }[]
@@ -22,6 +23,9 @@ export interface ReceiptData {
   /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
   returns_total?: number; refunded?: number; net_after_returns?: number
 }
+
+/** إجمالي كمية المنتجات المباعة، دون الأكياس والبوكسات */
+export const receiptQty = (items: { qty: number; no_price?: boolean }[]) => items.reduce((n, i) => n + (i.no_price ? 0 : Number(i.qty)), 0)
 
 /**
  * معاينة الإيصال. مع animate=true تظهر طابعة تُخرج الإيصال تدريجياً
@@ -119,12 +123,13 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
             <tbody>
               {data.items.map((i, k) => (
                 <tr key={k}>
-                  <td className="py-0.5">{i.name}{!noPrice && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
+                  <td className="py-0.5">{i.name}{!noPrice && !i.no_price && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
                   <td className="text-center">{fmtNum(i.qty)}</td>
-                  {!noPrice && <td className="text-end">{fmtMoney(i.qty * i.unit_price, false)}</td>}
+                  {!noPrice && <td className="text-end">{i.no_price ? '—' : fmtMoney(i.qty * i.unit_price, false)}</td>}
                 </tr>
               ))}
             </tbody>
+            <tfoot><tr className="border-t border-dashed font-bold"><td className="pt-1">إجمالي الكمية</td><td className="pt-1 text-center">{fmtNum(receiptQty(data.items))}</td>{!noPrice && <td />}</tr></tfoot>
           </table>
           <hr className="my-2 border-dashed" />
           {!noPrice && <>

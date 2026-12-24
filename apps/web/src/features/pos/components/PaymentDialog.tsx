@@ -37,7 +37,7 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
   const dcq = useDebounce(cq.trim(), 250)
 
   useEffect(() => {
-    if (methods?.length && lines.length === 0) {
+    if (methods?.length && lines.length === 0 && net > 0) { // سلة بدون سعر (أكياس فقط): لا دفع
       const cash = methods.find((m) => m.is_cash && !isForeign(m.currency_code)) ?? methods[0]
       const amount = taxTypes.includes(cash.type) ? withCardTax(net, taxRate) : net
       setLines([{ payment_method_id: cash.id, amount, received_amount: amount }])

@@ -11,7 +11,7 @@ import { useAuth } from '@/store/auth.store'
 import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
 import { SALE_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ReceiptModal, type ReceiptData } from '@/components/shared/Receipt'
+import { ReceiptModal, receiptQty, type ReceiptData } from '@/components/shared/Receipt'
 import { DataTable, type Column } from '@/components/data/DataTable'
 import { StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -38,7 +38,7 @@ export default function InvoiceDetailPage() {
     queryKey: ['sales', 'detail', id],
     queryFn: async () => {
       const { data, error } = await supabase.from('sales_invoices')
-        .select('*, branch:branches(name), customer:customers(name,phone), seller:employees!sold_by(full_name), items:sales_invoice_items(id,invoice_id,product_id,qty,unit_price,discount,tax_rate,line_total,created_at, product:products(name,barcode)), pays:sales_payments(amount,received_amount,method:payment_methods(name))')
+        .select('*, branch:branches(name), customer:customers(name,phone), seller:employees!sold_by(full_name), items:sales_invoice_items(id,invoice_id,product_id,qty,unit_price,discount,tax_rate,line_total,created_at, product:products(name,barcode,no_price)), pays:sales_payments(amount,received_amount,method:payment_methods(name))')
         .eq('id', id!).single()
       if (error) throw error
       return data
@@ -78,7 +78,7 @@ export default function InvoiceDetailPage() {
 
   const toReceipt = (): ReceiptData => ({
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, branch: inv.branch?.name, cashier: inv.seller?.full_name, customer: inv.customer?.name,
-    items: inv.items.map((i: any) => ({ name: i.product?.name, qty: Number(i.qty), unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+    items: inv.items.map((i: any) => ({ name: i.product?.name, qty: Number(i.qty), unit_price: Number(i.unit_price), line_total: Number(i.line_total), no_price: !!i.product?.no_price })),
     subtotal: Number(inv.subtotal), discount: Number(inv.discount), tax_amount: Number(inv.tax_amount), total: Number(inv.total),
     paid_amount: Number(inv.paid_amount), change_amount: Number(inv.change_amount), remaining: Number(inv.remaining),
     payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
@@ -101,7 +101,7 @@ export default function InvoiceDetailPage() {
   const cols: Column<any>[] = [
     { key: 'p', header: 'المنتج', render: (i) => i.product?.name },
     { key: 'qty', header: 'الكمية', render: (i) => fmtNum(i.qty) },
-    { key: 'unit_price', header: 'السعر', render: (i) => fmtMoney(i.unit_price) },
+    { key: 'unit_price', header: 'السعر', render: (i) => (i.product?.no_price ? <span className="text-stone-400">بدون سعر</span> : fmtMoney(i.unit_price)) },
     { key: 'discount', header: 'الخصم', render: (i) => fmtMoney(i.discount) },
     { key: 'tax_rate', header: 'الضريبة %', render: (i) => fmtNum(i.tax_rate) },
     { key: 'line_total', header: 'الإجمالي', render: (i) => <b>{fmtMoney(i.line_total)}</b> },
@@ -153,6 +153,7 @@ export default function InvoiceDetailPage() {
           {refundedCash > 0 && <div className="mt-1 flex justify-between border-t pt-1 text-sm font-bold"><span>صافي المدفوع بعد المرتجعات</span><span>{fmtMoney(paidAfter)}</span></div>}
         </div>
         <div className="card space-y-1 p-4 text-sm">
+          <div className="flex justify-between"><span>إجمالي الكمية</span><b>{fmtNum(receiptQty(toReceipt().items))}</b></div>
           <div className="flex justify-between"><span>المجموع</span><span>{fmtMoney(inv.subtotal)}</span></div>
           <div className="flex justify-between"><span>الخصم</span><span>{fmtMoney(inv.discount)}</span></div>
           <div className="flex justify-between"><span>الضريبة</span><span>{fmtMoney(inv.tax_amount)}</span></div>

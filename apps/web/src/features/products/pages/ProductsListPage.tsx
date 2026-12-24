@@ -35,7 +35,7 @@ export default function ProductsListPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['products', 'list', dSearch, category, canCost, canWholesale],
     queryFn: async () => {
-      let q = supabase.from('products').select('id,sku,barcode,name,category_id,unit_id,size_label,image_url,retail_price,min_stock,tax_rate_id,is_active,created_at,updated_at,track_expiry, category:categories(name), unit:units(name)').order('name').limit(300)
+      let q = supabase.from('products').select('id,sku,barcode,name,category_id,unit_id,size_label,image_url,retail_price,min_stock,tax_rate_id,is_active,created_at,updated_at,track_expiry,no_price, category:categories(name), unit:units(name)').order('name').limit(300)
       if (category) q = q.eq('category_id', category)
       if (dSearch) q = q.or(`name.ilike.%${dSearch}%,barcode.ilike.%${dSearch}%,sku.ilike.%${dSearch}%`)
       const { data, error } = await q
@@ -75,9 +75,9 @@ export default function ProductsListPage() {
     { key: 'qty', header: 'الكمية', render: (p) => {
         const q = stock?.[p.id] ?? 0
         return <Badge tone={q <= 0 ? 'red' : q <= Number(p.min_stock) ? 'amber' : 'green'}>{fmtNum(q)}</Badge> } },
-    ...(canCost ? [{ key: 'cost_price', header: 'الشراء', render: (p: any) => fmtMoney(p.cost_price) }] : []),
-    ...(canWholesale ? [{ key: 'wholesale_price', header: 'الجملة', render: (p: any) => fmtMoney(p.wholesale_price) }] : []),
-    { key: 'retail_price', header: 'البيع', render: (p) => <b>{fmtMoney(p.retail_price)}</b> },
+    ...(canCost ? [{ key: 'cost_price', header: 'الشراء', render: (p: any) => (p.no_price ? '—' : fmtMoney(p.cost_price)) }] : []),
+    ...(canWholesale ? [{ key: 'wholesale_price', header: 'الجملة', render: (p: any) => (p.no_price ? '—' : fmtMoney(p.wholesale_price)) }] : []),
+    { key: 'retail_price', header: 'البيع', render: (p) => (p.no_price ? <span className="text-xs text-stone-500">بدون سعر</span> : <b>{fmtMoney(p.retail_price)}</b>) },
     { key: 'is_active', header: 'الحالة', render: (p) => <Badge tone={p.is_active ? 'green' : 'gray'}>{p.is_active ? 'نشط' : 'موقوف'}</Badge> },
     { key: '_a', header: '', className: 'text-end', render: (p) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>

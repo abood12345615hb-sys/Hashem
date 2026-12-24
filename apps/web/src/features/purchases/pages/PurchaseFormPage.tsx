@@ -56,7 +56,7 @@ export default function PurchaseFormPage() {
     if (!poId) return
     ;(async () => {
       const { data, error } = await supabase.from('purchase_orders')
-        .select('id,po_no,supplier_id,status,discount,items:purchase_order_items(product_id,qty,received_qty,unit_cost,discount,tax_rate,product:products(id,name,barcode,sku,retail_price))')
+        .select('id,po_no,supplier_id,status,discount,items:purchase_order_items(product_id,qty,received_qty,unit_cost,discount,tax_rate,product:products(id,name,barcode,sku,retail_price,no_price))')
         .eq('id', poId).maybeSingle()
       if (error || !data) return toast.error('أمر الشراء غير موجود')
       if (!['approved', 'partially_received'].includes(data.status)) return toast.error('أمر الشراء غير معتمد أو مستلم بالكامل')
@@ -155,11 +155,11 @@ export default function PurchaseFormPage() {
                 <tr key={l.product.id}>
                   <td className="px-3 py-2 font-semibold">{l.product.name}<LotHint lots={(lots ?? []).filter((x: any) => x.product_id === l.product.id)} price={(l.qty > 0 ? l.unit_cost - l.discount / l.qty : l.unit_cost) * effRate} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} /></td>
-                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-28" value={l.unit_cost} onChange={(e) => upd(i, { unit_cost: Number(e.target.value) })} /></td>
-                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
+                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-28" disabled={l.product.no_price} value={l.unit_cost} onChange={(e) => upd(i, { unit_cost: Number(e.target.value) })} /></td>
+                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" disabled={l.product.no_price} value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input className="!w-24" value={l.batch_no} onChange={(e) => upd(i, { batch_no: e.target.value })} /></td>
                   <td className="px-2"><Input type="date" className={`!w-36 ${tracked?.has(l.product.id) && !l.expiry_date ? 'border-red-400' : ''}`} value={l.expiry_date} onChange={(e) => upd(i, { expiry_date: e.target.value })} /></td>
-                  <td className="px-2 font-semibold">{money(l.qty * l.unit_cost - l.discount)}</td>
+                  <td className="px-2 font-semibold">{l.product.no_price ? <span className="text-xs font-normal text-stone-500">بدون سعر</span> : money(l.qty * l.unit_cost - l.discount)}</td>
                   <td className="px-2"><button className="p-2 text-red-500" onClick={() => setLines(lines.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></button></td>
                 </tr>
               ))}

@@ -51,6 +51,13 @@ const branchNames = async () => {
   return new Map((data ?? []).map((b: any) => [b.id, b.name]))
 }
 
+// صافي الصندوق = المبيعات النقدية − المرتجعات النقدية + فرق الاستبدال النقدي − المخصوم من المبيعات
+const SALES_EXP_COLS: ReportCol[] = [{ key: 'day', header: 'اليوم', type: 'date' }, { key: 'branch', header: 'الفرع' },
+  { key: 'sales', header: 'المبيعات', type: 'money' }, { key: 'expenses', header: 'المصروفات', type: 'money' },
+  { key: 'deducted', header: 'المخصوم من المبيعات', type: 'money' }, { key: 'net_box', header: 'صافي الصندوق', type: 'money' },
+  { key: 'cash_sales', header: 'المبيعات النقدية', type: 'money' }, { key: 'cash_returns', header: 'المرتجعات النقدية', type: 'money' },
+  { key: 'exchange_cash', header: 'فرق الاستبدال النقدي', type: 'money' }, { key: 'invoices', header: 'الفواتير', type: 'num' }]
+
 const EMP_COLS: Record<string, ReportCol[]> = {
   summary: [{ key: 'employee', header: 'الموظف' }, { key: 'branch', header: 'الفرع' }, { key: 'invoices', header: 'فواتير البيع', type: 'num' }, { key: 'total', header: 'إجمالي المبيعات', type: 'money' },
     { key: 'returns_count', header: 'عدد المرتجعات', type: 'num' }, { key: 'returns_total', header: 'قيمة المرتجعات', type: 'money' },
@@ -76,6 +83,12 @@ export const REPORTS: ReportDef[] = [
       { key: 'subtotal', header: 'الإجمالي', type: 'money' }, { key: 'discount', header: 'الخصم', type: 'money' }, { key: 'tax_amount', header: 'الضريبة', type: 'money' },
       { key: 'total', header: 'الصافي', type: 'money' }, { key: 'status', header: 'الحالة', value: (r) => st(SALE_STATUS, r.status) }],
     fetch: async (c) => { const t = ts(c); let q = supabase.from('sales_invoices').select('*, branch:branches(name), customer:customers(name), seller:employees!sold_by(full_name)').gte('invoice_date', t.a).lte('invoice_date', t.b).neq('status', 'cancelled').order('invoice_date'); if (c.branch) q = q.eq('branch_id', c.branch); return ok(await q.limit(5000)) } },
+
+  { code: 'sales_expenses', title: 'المبيعات والمصروفات وصافي الصندوق', group: 'المبيعات', desc: 'لكل يوم أو شهر: المبيعات والمصروفات والمخصوم منها وصافي النقد',
+    kinds: { label: 'العرض', options: [['day', 'يومي'], ['month', 'شهري']] },
+    totals: ['invoices', 'sales', 'cash_sales', 'cash_returns', 'exchange_cash', 'expenses', 'deducted', 'net_box'],
+    cols: SALES_EXP_COLS, colsFor: (k) => (k === 'month' ? [{ key: 'month', header: 'الشهر' }, ...SALES_EXP_COLS.slice(1)] : SALES_EXP_COLS),
+    fetch: async (c) => ok(await supabase.rpc('fn_sales_expense_report', { p_from: c.from, p_to: c.to, p_branch: c.branch || null, p_monthly: c.kind === 'month' })) },
 
   { code: 'returns', title: 'تقرير المرتجعات', group: 'المبيعات', desc: 'مرتجعات المبيعات وأسبابها',
     totals: ['refund_amount'], search: 'اسم العطر أو البائع',

@@ -32,6 +32,7 @@ const schema = z.object({
   tax_rate_id: z.string().optional(),
   is_active: z.boolean(),
   track_expiry: z.boolean(),
+  no_price: z.boolean(),
 })
 type Form = z.infer<typeof schema>
 
@@ -45,7 +46,7 @@ export default function ProductFormPage() {
 
   const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: { is_active: true, track_expiry: false, cost_price: 0, wholesale_price: 0, retail_price: 0, min_stock: 0 },
+    defaultValues: { is_active: true, track_expiry: false, no_price: false, cost_price: 0, wholesale_price: 0, retail_price: 0, min_stock: 0 },
   })
 
   const lookups = useQuery({
@@ -65,7 +66,7 @@ export default function ProductFormPage() {
   const { data: product, isLoading } = useQuery({
     queryKey: ['product', id, canCost, canWholesale], enabled: editing,
     queryFn: async () => {
-      const { data, error } = await supabase.from('products').select('id,sku,barcode,name,category_id,unit_id,size_label,image_url,retail_price,min_stock,tax_rate_id,is_active,created_at,updated_at,track_expiry').eq('id', id!).single()
+      const { data, error } = await supabase.from('products').select('id,sku,barcode,name,category_id,unit_id,size_label,image_url,retail_price,min_stock,tax_rate_id,is_active,created_at,updated_at,track_expiry,no_price').eq('id', id!).single()
       if (error) throw error
       const pr = canCost || canWholesale ? (await fetchProductPrices([id!]))[id!] : undefined
       return { ...data, cost_price: pr?.cost_price ?? 0, wholesale_price: pr?.wholesale_price ?? 0 }
@@ -76,7 +77,7 @@ export default function ProductFormPage() {
     if (product) {
       reset({ ...product, barcode: product.barcode ?? '', size_label: product.size_label ?? '', tax_rate_id: product.tax_rate_id ?? '',
         cost_price: Number(product.cost_price), wholesale_price: Number(product.wholesale_price),
-        retail_price: Number(product.retail_price), min_stock: Number(product.min_stock), track_expiry: !!product.track_expiry })
+        retail_price: Number(product.retail_price), min_stock: Number(product.min_stock), track_expiry: !!product.track_expiry, no_price: !!product.no_price })
       setImageUrl(product.image_url)
     }
   }, [product, reset])
@@ -92,6 +93,7 @@ export default function ProductFormPage() {
   }
 
   const sizeNow = watch('size_label')
+  const noPrice = watch('no_price')
   const onSubmit = async (v: Form) => {
     const payload: Record<string, unknown> = {
       ...v, size_label: v.size_label || null, tax_rate_id: v.tax_rate_id || null, image_url: imageUrl,
@@ -99,6 +101,7 @@ export default function ProductFormPage() {
     // الرمز والباركود يولّدهما الخادم تلقائياً (فريدان لكل منتج) ولا يُعدَّلان من النموذج
     delete payload.sku
     delete payload.barcode
+    if (v.no_price) { payload.cost_price = 0; payload.wholesale_price = 0; payload.retail_price = 0 }
     // بدون الصلاحية: لا نرسل سعر الشراء/الجملة (لا نمسحهما بصفر)
     if (!canCost) delete payload.cost_price
     if (!canWholesale) delete payload.wholesale_price
@@ -145,9 +148,10 @@ export default function ProductFormPage() {
           <Field label="الضريبة">
             <Select {...register('tax_rate_id')}><option value="">افتراضي (5%)</option>{L?.taxes.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.rate}%)</option>)}</Select>
           </Field>
-          {canCost && <Field label="سعر الشراء" error={errors.cost_price?.message}><Input type="number" step="any" {...register('cost_price', { valueAsNumber: true })} /></Field>}
-          {canWholesale && <Field label="سعر الجملة" error={errors.wholesale_price?.message}><Input type="number" step="any" {...register('wholesale_price', { valueAsNumber: true })} /></Field>}
-          <Field label="سعر البيع" error={errors.retail_price?.message}><Input type="number" step="any" {...register('retail_price', { valueAsNumber: true })} /></Field>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" {...register('no_price')} /> منتج بدون سعر (أكياس، بوكسات): يُشترى ويُحوَّل ويُباع ويُجرد كغيره ولا يدخل في الحسابات</label>
+          {canCost && !noPrice && <Field label="سعر الشراء" error={errors.cost_price?.message}><Input type="number" step="any" {...register('cost_price', { valueAsNumber: true })} /></Field>}
+          {canWholesale && !noPrice && <Field label="سعر الجملة" error={errors.wholesale_price?.message}><Input type="number" step="any" {...register('wholesale_price', { valueAsNumber: true })} /></Field>}
+          {!noPrice && <Field label="سعر البيع" error={errors.retail_price?.message}><Input type="number" step="any" {...register('retail_price', { valueAsNumber: true })} /></Field>}
           <Field label="الحد الأدنى للمخزون" error={errors.min_stock?.message}><Input type="number" step="any" {...register('min_stock', { valueAsNumber: true })} /></Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" {...register('is_active')} /> المنتج نشط</label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" {...register('track_expiry')} /> يتطلب تاريخ انتهاء عند الشراء (تتبع الدفعات والصرف بالأقرب انتهاءً)</label>

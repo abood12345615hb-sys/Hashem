@@ -138,7 +138,7 @@ export default function ExchangeFormPage() {
                 <div key={g.product.id} className="grid grid-cols-[1fr_100px_120px_auto] items-center gap-2 rounded-xl border border-cream-300 p-2.5 text-sm">
                   <b>{g.product.name}</b>
                   <Input type="number" min={1} step="any" value={g.qty} onChange={(e) => setGiven(given.map((x, i) => (i === k ? { ...x, qty: Number(e.target.value) } : x)))} />
-                  <Input type="number" min={0} step="any" value={g.price} onChange={(e) => setGiven(given.map((x, i) => (i === k ? { ...x, price: Number(e.target.value) } : x)))} />
+                  <Input type="number" min={0} step="any" disabled={g.product.no_price} value={g.price} onChange={(e) => setGiven(given.map((x, i) => (i === k ? { ...x, price: Number(e.target.value) } : x)))} />
                   <button className="p-2 text-red-500" onClick={() => setGiven(given.filter((_, i) => i !== k))}><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}

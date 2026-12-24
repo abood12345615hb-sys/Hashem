@@ -23,7 +23,7 @@ function Label({ product }: { product: any }) {
       <div className="truncate px-1 font-semibold">{product.name}</div>
       <div className="px-[3mm]"><svg ref={ref} className="my-0.5 block h-[9mm] w-full" shapeRendering="crispEdges" /></div>
       <div dir="ltr" className="font-mono text-[11px] tracking-wider">{code}</div>
-      <div>{fmtMoney(product.retail_price)}</div>
+      {!product.no_price && <div>{fmtMoney(product.retail_price)}</div>}
     </div>
   )
 }
