@@ -14,18 +14,18 @@ import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
-  /** no_price: أكياس وبوكسات — تُخصم من المخزون ولا تظهر في الفاتورة ولا في إجمالي الكمية */
-  items: { name: string; qty: number; unit_price: number; line_total: number; no_price?: boolean }[]
+  items: { name: string; qty: number; unit_price: number; line_total: number }[]
   subtotal: number; discount: number; tax_amount: number; total: number
   paid_amount: number; change_amount: number; remaining: number
   payments?: { method: string; amount: number }[]
+  /** ضريبة المتبقي الآجل، تُضاف عند تحصيله */ credit_tax?: number
   note?: string | null
   /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
   returns_total?: number; refunded?: number; net_after_returns?: number
 }
 
-/** إجمالي كمية المنتجات المباعة، دون الأكياس والبوكسات */
-export const receiptQty = (items: { qty: number; no_price?: boolean }[]) => items.reduce((n, i) => n + (i.no_price ? 0 : Number(i.qty)), 0)
+/** إجمالي كمية المنتجات المباعة */
+export const receiptQty = (items: { qty: number }[]) => items.reduce((n, i) => n + Number(i.qty), 0)
 
 /**
  * معاينة الإيصال. مع animate=true تظهر طابعة تُخرج الإيصال تدريجياً
@@ -121,7 +121,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           <table className="w-full">
             <thead><tr className="border-b border-dashed"><th className="text-start">الصنف</th><th>كمية</th>{!noPrice && <th className="text-end">المبلغ</th>}</tr></thead>
             <tbody>
-              {data.items.filter((i) => !i.no_price).map((i, k) => (
+              {data.items.map((i, k) => (
                 <tr key={k}>
                   <td className="py-0.5">{i.name}{!noPrice && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
                   <td className="text-center">{fmtNum(i.qty)}</td>
@@ -148,6 +148,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           {!!data.refunded && <Row l="المُسترد للعميل" v={`- ${fmtMoney(data.refunded)}`} />}
           {data.change_amount > 0 && <Row l="الباقي للعميل" v={fmtMoney(data.change_amount)} />}
           {data.remaining > 0 && <Row l="المتبقي (آجل)" v={fmtMoney(data.remaining)} />}
+          {data.remaining > 0 && !!data.credit_tax && <Row l="ضريبة تُضاف عند التحصيل" v={`+ ${fmtMoney(data.credit_tax)}`} />}
           </>}
 
           {data.note && <div className="mt-2 whitespace-pre-line break-words rounded border border-dashed border-stone-400 px-2 py-1.5"><b>ملاحظة الفاتورة:</b> {data.note}</div>}

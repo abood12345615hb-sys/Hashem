@@ -5,7 +5,7 @@ import { Search } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { usePermission } from '@/hooks/usePermission'
 import { useDebounce } from '@/hooks/useDebounce'
-import { fmtDateTime, fmtMoney, toISODate } from '@/lib/formatters'
+import { fmtDateTime, fmtMoney, fmtNum, toISODate } from '@/lib/formatters'
 import { SALE_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
@@ -28,7 +28,7 @@ export default function InvoicesListPage() {
     queryKey: ['sales', 'list', from, to, branch, status, dSearch],
     queryFn: async () => {
       let q = supabase.from('sales_invoices')
-        .select('*, branch:branches(name), customer:customers(name), seller:employees!sold_by(full_name)')
+        .select('*, branch:branches(name), customer:customers(name), seller:employees!sold_by(full_name), items:sales_invoice_items(qty)')
         .gte('invoice_date', `${from}T00:00:00+04:00`).lte('invoice_date', `${to}T23:59:59.999+04:00`)
         .order('invoice_date', { ascending: false }).limit(300)
       if (branch) q = q.eq('branch_id', branch)
@@ -36,11 +36,12 @@ export default function InvoicesListPage() {
       if (dSearch) q = q.ilike('invoice_no', `%${dSearch}%`)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return (data ?? []).map((r: any) => ({ ...r, qty: (r.items ?? []).reduce((s: number, i: any) => s + Number(i.qty), 0) }))
     },
   })
 
   const total = (data ?? []).filter((r) => r.status !== 'cancelled').reduce((s, r) => s + Number(r.total), 0)
+  const totalQty = (data ?? []).filter((r) => r.status !== 'cancelled').reduce((s, r) => s + r.qty, 0)
 
   const cols: Column<any>[] = [
     { key: 'invoice_no', header: 'رقم الفاتورة', render: (r) => <b dir="ltr">{r.invoice_no}</b> },
@@ -48,6 +49,7 @@ export default function InvoicesListPage() {
     { key: 'branch', header: 'الفرع', render: (r) => r.branch?.name },
     { key: 'customer', header: 'العميل', render: (r) => r.customer?.name ?? 'نقدي' },
     { key: 'seller', header: 'موظف البيع', render: (r) => r.seller?.full_name ?? '—' },
+    { key: 'qty', header: 'إجمالي الكمية', render: (r) => <b>{fmtNum(r.qty)}</b> },
     { key: 'subtotal', header: 'الإجمالي', render: (r) => fmtMoney(r.subtotal) },
     { key: 'discount', header: 'الخصم', render: (r) => fmtMoney(r.discount) },
     { key: 'tax_amount', header: 'الضريبة', render: (r) => fmtMoney(r.tax_amount) },
@@ -58,7 +60,7 @@ export default function InvoicesListPage() {
 
   return (
     <>
-      <PageHeader title="فواتير المبيعات" subtitle={`${data?.length ?? 0} فاتورة · الإجمالي ${fmtMoney(total)}`} />
+      <PageHeader title="فواتير المبيعات" subtitle={`${data?.length ?? 0} فاتورة · الإجمالي ${fmtMoney(total)} · الكمية ${fmtNum(totalQty)}`} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative"><Search className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-stone-400" />
           <Input className="ps-9" placeholder="رقم الفاتورة" value={search} onChange={(e) => setSearch(e.target.value)} /></div>

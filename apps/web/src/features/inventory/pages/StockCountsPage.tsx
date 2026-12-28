@@ -7,7 +7,7 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDateTime } from '@/lib/formatters'
+import { fmtDate, fmtDateTime } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
 import { DataTable, type Column } from '@/components/data/DataTable'
@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/Badge'
 import { Field, Input } from '@/components/ui/Field'
+import { PeriodPicker, lastMonths } from '../components/PeriodPicker'
 
 export const COUNT_STATUS: Record<string, [string, any]> = {
   draft: ['مسودة', 'gray'], in_progress: ['جارٍ', 'amber'], approved: ['معتمد', 'green'], cancelled: ['ملغى', 'red'],
@@ -28,6 +29,7 @@ export default function StockCountsPage() {
   const [open, setOpen] = useState(false)
   const [branch, setBranch] = useState(myBranch)
   const [note, setNote] = useState('')
+  const [period, setPeriod] = useState(() => lastMonths(1))
   const [busy, setBusy] = useState(false)
 
   const { data, isLoading } = useQuery({
@@ -41,8 +43,9 @@ export default function StockCountsPage() {
   })
 
   const start = async () => {
+    if (!period.from || !period.to || period.to < period.from) return toast.error('حدد فترة الجرد: من تاريخ إلى تاريخ')
     setBusy(true)
-    const { data, error } = await supabase.rpc('fn_start_stock_count', { p_branch: branch, p_note: note || null })
+    const { data, error } = await supabase.rpc('fn_start_stock_count', { p_branch: branch, p_note: note || null, p_from: period.from, p_to: period.to })
     setBusy(false)
     if (error) return toast.error(errMsg(error))
     toast.success('تم بدء الجرد')
@@ -54,6 +57,7 @@ export default function StockCountsPage() {
   const cols: Column<any>[] = [
     { key: 'count_no', header: 'رقم الجرد', render: (r) => <b dir="ltr">{r.count_no}</b> },
     { key: 'branch', header: 'المخزن / الفرع', render: (r) => r.branch?.name },
+    { key: 'period', header: 'فترة الجرد', render: (r) => (r.period_from ? <span className="whitespace-nowrap text-xs">{fmtDate(r.period_from)} ← {fmtDate(r.period_to)}</span> : '—') },
     { key: 'started_at', header: 'بدأ في', render: (r) => fmtDateTime(r.started_at) },
     { key: 'status', header: 'الحالة', render: (r) => <StatusBadge map={COUNT_STATUS} value={r.status} /> },
     { key: 'approver', header: 'اعتمده', render: (r) => r.approver?.full_name ?? '—' },
@@ -70,8 +74,9 @@ export default function StockCountsPage() {
         footer={<><Button variant="secondary" onClick={() => setOpen(false)}>إلغاء</Button><Button loading={busy} onClick={start}><ClipboardCheck className="h-4 w-4" /> بدء</Button></>}>
         <div className="space-y-4">
           {seesAllBranches && <Field label="المخزن / الفرع"><BranchSelect value={branch} onChange={setBranch} /></Field>}
+          <div><div className="mb-2 text-xs font-semibold text-brand-600">فترة الجرد</div><PeriodPicker value={period} onChange={setPeriod} /></div>
           <Field label="ملاحظة"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <p className="text-xs text-brand-400">سيُسجَّل رصيد كل المنتجات الحالي كـ «كمية النظام»، ثم تُدخل الكميات الفعلية.</p>
+          <p className="text-xs text-brand-400">سيُسجَّل رصيد كل المنتجات الحالي كـ «كمية النظام»، ثم تُدخل الكميات الفعلية. وتظهر لكل منتج حركته والتالف منه خلال الفترة.</p>
         </div>
       </Modal>
     </>

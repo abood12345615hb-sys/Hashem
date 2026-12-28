@@ -10,10 +10,11 @@ export interface Column<T> {
 }
 
 export function DataTable<T extends { id?: string | number }>({
-  columns, rows, loading, onRowClick, empty = 'لا توجد بيانات', rowKey,
+  columns, rows, loading, onRowClick, empty = 'لا توجد بيانات', rowKey, footer,
 }: {
   columns: Column<T>[]; rows: T[] | undefined; loading?: boolean
   onRowClick?: (row: T) => void; empty?: string; rowKey?: (row: T, i: number) => string | number
+  /** صفوف المجاميع أسفل الجدول (<tr>) */ footer?: ReactNode
 }) {
   if (loading) return <TableSkeleton cols={columns.length} />
   return (
@@ -35,6 +36,7 @@ export function DataTable<T extends { id?: string | number }>({
           ))}
           {!rows?.length && <tr><td colSpan={columns.length} className="p-14 text-center"><div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-200 text-xl text-brand-300">∅</div><div className="text-sm text-brand-300">{empty}</div></td></tr>}
         </tbody>
+        {footer && !!rows?.length && <tfoot className="border-t-2 border-cream-300 bg-cream-100 font-bold">{footer}</tfoot>}
       </table>
     </div>
   )

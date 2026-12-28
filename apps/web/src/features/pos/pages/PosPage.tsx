@@ -10,7 +10,7 @@ import { useAuth } from '@/store/auth.store'
 import { computeSale, useCart, withCardTax } from '@/store/cart.store'
 import { useCategories, useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useDebounce } from '@/hooks/useDebounce'
-import { fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtMoney, fmtNum, round2 } from '@/lib/formatters'
 import { isNative, scanBarcode } from '@/lib/platform'
 import { enqueueSale, isNetworkError, onSynced, startOfflineSync, useOffline, withCache } from '@/lib/offline'
 import { OfflineQueueDialog } from '../components/OfflineQueueDialog'
@@ -64,7 +64,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const { data: allProducts, isLoading: allLoading } = useQuery({
     queryKey: ['pos-all-products'], refetchInterval: 120_000, networkMode: 'always',
     queryFn: () => withCache('pos-all-products', async () => {
-      const { data, error } = await supabase.from('products').select('id,name,barcode,sku,retail_price,no_price,image_url,category_id,tax:tax_rates(rate)').eq('is_active', true).order('name').limit(5000)
+      const { data, error } = await supabase.from('products').select('id,name,barcode,sku,retail_price,image_url,category_id,tax:tax_rates(rate)').eq('is_active', true).order('name').limit(5000)
       if (error) throw error
       return (data ?? []) as any[]
     }),
@@ -85,7 +85,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       if (!navigator.onLine && allProducts) return localFilter(dSearch, category)
       let q = supabase
         .from('products')
-        .select('id,name,barcode,sku,retail_price,no_price,image_url,tax:tax_rates(rate)')
+        .select('id,name,barcode,sku,retail_price,image_url,tax:tax_rates(rate)')
         .eq('is_active', true)
         .order('name')
         .limit(60)
@@ -131,7 +131,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       return m
     }),
   })
-  const priceOf = (p: any) => (p.no_price ? 0 : sellPrices?.[p.id] ?? Number(p.retail_price))
+  const priceOf = (p: any) => sellPrices?.[p.id] ?? Number(p.retail_price)
   const available = (id: string) => stock?.[id] ?? 0
   const { data: methods } = usePaymentMethods()
   const posDiscount = usePosDiscountSetting().data
@@ -162,7 +162,6 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       unit_price: priceOf(p),
       tax_rate: Number(p.tax?.rate ?? 0),
       max_qty: max,
-      no_price: !!p.no_price,
     })
     if (err) toast.error(err)
   }
@@ -177,7 +176,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     if (!p && navigator.onLine) {
       // eq منفصلة حتى لا تكسر الفواصل والأقواس في نص البحث صيغة الاستعلام
       for (const col of ['barcode', 'sku']) {
-        const { data } = await supabase.from('products').select('id,name,barcode,sku,retail_price,no_price,tax:tax_rates(rate)')
+        const { data } = await supabase.from('products').select('id,name,barcode,sku,retail_price,tax:tax_rates(rate)')
           .eq('is_active', true).eq(col, c).maybeSingle()
         if (data) { p = data; break }
       }
@@ -207,11 +206,10 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const offlineReceipt = (ref: string, payments: PaymentLine[], sums: { tax: number; total: number }) => {
     const paid = payments.reduce((a, p) => a + p.amount, 0), recv = payments.reduce((a, p) => a + p.received_amount, 0)
     const mName = (id: string) => qc.getQueryData<any[]>(['payment_methods'])?.find((m) => m.id === id)?.name ?? ''
-    // سلة أكياس أو بوكسات فقط: تُخصم من المخزون بلا فاتورة للعميل
-    if (saleItems.some((i) => !i.no_price)) setReceipt({
+    setReceipt({
       invoice_no: `OFF-${ref.slice(0, 8).toUpperCase()}`, invoice_date: new Date().toISOString(), branch: branchName, cashier,
       customer: cart.customer?.name,
-      items: saleItems.map((i) => ({ name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount, no_price: i.no_price })),
+      items: saleItems.map((i) => ({ name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount })),
       subtotal: totals.gross, discount: totals.discount, tax_amount: sums.tax, total: sums.total, paid_amount: paid,
       change_amount: Math.max(recv - paid, 0), remaining: Math.max(sums.total - paid, 0),
       payments: payments.map((p) => ({ method: mName(p.payment_method_id), amount: p.amount })),
@@ -270,11 +268,11 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     const { data: inv } = await supabase
       .from('sales_invoices')
       .select(
-        '*, items:sales_invoice_items(qty,unit_price,line_total,product:products(name,no_price)), pays:sales_payments(amount,method:payment_methods(name)), customer:customers(name)',
+        '*, items:sales_invoice_items(qty,unit_price,line_total,product:products(name)), pays:sales_payments(amount,method:payment_methods(name)), customer:customers(name)',
       )
       .eq('id', data.id)
       .single()
-    if (inv && inv.items.some((i: any) => !i.product?.no_price)) {
+    if (inv) {
       setReceipt({
         invoice_no: inv.invoice_no,
         invoice_date: inv.invoice_date,
@@ -286,7 +284,6 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
           qty: Number(i.qty),
           unit_price: Number(i.unit_price),
           line_total: Number(i.line_total),
-          no_price: !!i.product?.no_price,
         })),
         subtotal: Number(inv.subtotal),
         discount: Number(inv.discount),
@@ -295,6 +292,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         paid_amount: Number(inv.paid_amount),
         change_amount: Number(inv.change_amount),
         remaining: Number(inv.remaining),
+        credit_tax: round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining)),
         payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
         note: inv.note,
       })
@@ -362,7 +360,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
                     <div className="flex flex-1 flex-col p-2">
                       <div className="line-clamp-2 text-sm font-semibold leading-tight">{p.name}</div>
                       <div className="mt-auto flex items-center justify-between pt-1">
-                        {p.no_price ? <span className="text-xs text-stone-500">بدون سعر</span> : <b className="text-brand-700">{fmtMoney(priceOf(p))}</b>}
+                        <b className="text-brand-700">{fmtMoney(priceOf(p))}</b>
                         <span className={`text-[11px] ${q <= 0 ? 'text-red-600' : 'text-stone-400'}`}>
                           {q <= 0 ? 'نافد' : `متاح ${fmtNum(q)}`}
                         </span>
@@ -436,19 +434,17 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
-                {i.no_price ? <span className="ms-auto text-xs text-stone-500">بدون سعر</span> : <>
                 <span className="text-xs text-stone-400">× {fmtMoney(i.unit_price, false)}</span>
                 <input
                   type="number"
                   min={0}
                   placeholder="خصم"
-                  disabled={discountLimit === 0}
+                  disabled={discountLimit === 0 || !(i.unit_price > 0)}
                   className="input !w-20 !px-2 !py-1 text-xs"
                   value={(!forced && i.discount) || ''}
                   onChange={(e) => cart.setDiscount(i.product_id, Number(e.target.value))}
                 />
                 <b className="ms-auto text-sm">{fmtMoney(i.qty * i.unit_price - (forced ? 0 : i.discount), false)}</b>
-                </>}
               </div>
             </div>
           ))}

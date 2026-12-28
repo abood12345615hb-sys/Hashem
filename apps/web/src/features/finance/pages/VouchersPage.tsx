@@ -147,7 +147,7 @@ export default function VouchersPage() {
           {f.party_type === 'supplier' && <Field label="المورد"><PartySelect type="supplier" value={f.supplier_id} onChange={(v) => setF((s) => ({ ...s, supplier_id: v, purchase_invoice_id: '' }))} /></Field>}
           {f.party_type === 'employee' && <Field label="الموظف"><PartySelect type="employee" value={f.employee_id} onChange={(v) => set('employee_id', v)} /></Field>}
           {f.party_type === 'account' && <Field label="الحساب"><AccountSelect value={f.counter_account_id} onChange={(v) => set('counter_account_id', v)} /></Field>}
-          {f.party_type === 'customer' && isReceipt && <Field label="تخصيص على فاتورة" className="sm:col-span-2"><OpenInvoiceSelect type="customer" partyId={f.customer_id} value={f.sales_invoice_id} onChange={(v) => set('sales_invoice_id', v)} /></Field>}
+          {f.party_type === 'customer' && isReceipt && <Field label="تخصيص على فاتورة" className="sm:col-span-2"><OpenInvoiceSelect type="customer" withTax partyId={f.customer_id} value={f.sales_invoice_id} onChange={(v) => set('sales_invoice_id', v)} /></Field>}
           {f.party_type === 'supplier' && !isReceipt && <Field label="تخصيص على فاتورة شراء" className="sm:col-span-2"><OpenInvoiceSelect type="supplier" includeBills partyId={f.supplier_id} value={f.purchase_invoice_id} onChange={(v) => set('purchase_invoice_id', v)} /></Field>}
           <Field label="طريقة الدفع / الصندوق"><Select value={f.payment_method_id} onChange={(e) => set('payment_method_id', e.target.value)}>
             <option value="">— اختر —</option>{allowedMethods.map((m: any) => <option key={m.id} value={m.id}>{m.name}{isForeign(m.currency_code) ? ` (${m.currency_code})` : ''}</option>)}</Select></Field>

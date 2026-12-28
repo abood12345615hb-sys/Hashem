@@ -25,9 +25,10 @@ export function useTaxInclusive(): boolean {
 
 /** أنواع الدفع الخاضعة للضريبة في نقطة البيع: الشبكة دائماً، والنقد والتحويل حسب إعداد مدير النظام (tax.pos_payments).
  *  تُحفظ محلياً للعمل دون اتصال. الخادم يرفض البيع إن اختلف الإعداد عمّا حُسب به (TAX_RULE_CHANGED). */
-export interface PosTaxSetting { cash: boolean; transfer: boolean }
+/** credit: ضريبة المتبقي الآجل تُضاف عند تحصيله من العميل (مفعّلة ما لم يوقفها مدير النظام) */
+export interface PosTaxSetting { cash: boolean; transfer: boolean; credit: boolean }
 const PKEY = 'hashim.pos_tax'
-const pcached = (): PosTaxSetting => { try { return { cash: false, transfer: false, ...JSON.parse(localStorage.getItem(PKEY) ?? '{}') } } catch { return { cash: false, transfer: false } } }
+const pcached = (): PosTaxSetting => { const d = { cash: false, transfer: false, credit: true }; try { return { ...d, ...JSON.parse(localStorage.getItem(PKEY) ?? '{}') } } catch { return d } }
 
 export function usePosTaxTypes(): string[] {
   const { data } = useQuery({
@@ -35,12 +36,12 @@ export function usePosTaxTypes(): string[] {
     queryFn: async () => {
       const { data, error } = await supabase.from('settings').select('value').eq('key', 'tax.pos_payments').is('branch_id', null).maybeSingle()
       if (error) throw error
-      const v: PosTaxSetting = { cash: !!data?.value?.cash, transfer: !!data?.value?.transfer }
+      const v: PosTaxSetting = { cash: !!data?.value?.cash, transfer: !!data?.value?.transfer, credit: data?.value?.credit !== false }
       try { localStorage.setItem(PKEY, JSON.stringify(v)) } catch { /* ignore */ }
       return v
     },
     staleTime: 60_000, refetchInterval: 5 * 60_000,
     initialData: pcached, initialDataUpdatedAt: 0,
   })
-  return ['bank', ...(data?.cash ? ['cash'] : []), ...(data?.transfer ? ['transfer'] : [])]
+  return ['bank', ...(data?.cash ? ['cash'] : []), ...(data?.transfer ? ['transfer'] : []), ...(data?.credit !== false ? ['credit'] : [])]
 }

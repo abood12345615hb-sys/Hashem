@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { Select } from '@/components/ui/Field'
+import { withCardTax } from '@/store/cart.store'
 
 export type PartyType = 'customer' | 'supplier' | 'employee'
 
@@ -37,18 +38,18 @@ export function PartySelect({ type, value, onChange, className, placeholder }: {
  * فواتير الطرف المفتوحة للتخصيص. مع includeBills تظهر فواتير الموردين (الخدمات) أيضاً بقيمة "bill:<id>".
  * للطرف بعملة أجنبية يُعرض المتبقي بعملته.
  */
-export function OpenInvoiceSelect({ type, partyId, value, onChange, className, includeBills }: {
-  type: 'customer' | 'supplier'; partyId: string; value: string; onChange: (id: string) => void; className?: string; includeBills?: boolean
+export function OpenInvoiceSelect({ type, partyId, value, onChange, className, includeBills, withTax }: {
+  type: 'customer' | 'supplier'; partyId: string; value: string; onChange: (id: string) => void; className?: string; includeBills?: boolean; /** سند قبض: المتبقي الآجل شاملاً ضريبته التي تُضاف عند التحصيل */ withTax?: boolean
 }) {
   const { data } = useQuery({
-    queryKey: ['open-invoices', type, partyId, !!includeBills],
+    queryKey: ['open-invoices', type, partyId, !!includeBills, !!withTax],
     enabled: !!partyId,
     queryFn: async () => {
       if (type === 'customer') {
-        const { data, error } = await supabase.from('sales_invoices').select('id,invoice_no,remaining')
+        const { data, error } = await supabase.from('sales_invoices').select('id,invoice_no,remaining,credit_tax_rate')
           .eq('customer_id', partyId).neq('status', 'cancelled').gt('remaining', 0).order('invoice_no')
         if (error) throw error
-        return (data ?? []).map((r: any) => ({ id: r.id, no: r.invoice_no, rem: r.remaining, fc: null as number | null, cur: null as string | null }))
+        return (data ?? []).map((r: any) => ({ id: r.id, no: r.invoice_no, rem: withTax ? withCardTax(Number(r.remaining), Number(r.credit_tax_rate)) : r.remaining, fc: null as number | null, cur: null as string | null }))
       }
       const [inv, bills] = await Promise.all([
         supabase.from('purchase_invoices').select('id,invoice_no,remaining,remaining_fc,currency_code').eq('supplier_id', partyId).eq('status', 'posted').gt('remaining', 0).order('invoice_no'),

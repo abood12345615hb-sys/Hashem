@@ -15,6 +15,7 @@ import { COUNT_STATUS } from './StockCountsPage'
 import { askConfirm } from '@/store/confirm.store'
 import { DetailSkeleton } from '@/components/ui/Skeleton'
 import { ScanButton } from '@/components/shared/ScanButton'
+import { PeriodPicker, lastMonths, type Period } from '../components/PeriodPicker'
 
 export default function StockCountDetailPage() {
   const { id } = useParams()
@@ -24,10 +25,23 @@ export default function StockCountDetailPage() {
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
+  const [period, setPeriod] = useState<Period | null>(null)
+  const [damagedOnly, setDamagedOnly] = useState(false)
 
   const { data: count } = useQuery({
     queryKey: ['stock-counts', 'detail', id],
     queryFn: async () => (await supabase.from('stock_counts').select('*, branch:branches(name)').eq('id', id!).single()).data,
+  })
+  // الفترة المحفوظة مع الجرد، وإلا آخر شهر
+  useEffect(() => { if (count && !period) setPeriod(count.period_from ? { from: count.period_from, to: count.period_to } : lastMonths(1)) }, [count]) // eslint-disable-line
+  const periodOk = !!period?.from && !!period.to && period.to >= period.from
+  const { data: moves, isFetching: movesLoading } = useQuery({
+    queryKey: ['stock-counts', 'period', id, period?.from, period?.to], enabled: periodOk,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_count_period', { p_count: id, p_from: period!.from, p_to: period!.to })
+      if (error) throw error
+      return (data ?? {}) as Record<string, { opening: number; in: number; out: number; damaged: number; closing: number }>
+    },
   })
   const { data: items, isLoading } = useQuery({
     queryKey: ['stock-counts', 'items', id],
@@ -46,8 +60,18 @@ export default function StockCountDetailPage() {
   }, [items])
 
   const editable = count?.status === 'in_progress' && can('stock_counts', 'update')
-  const rows = useMemo(() => (items ?? []).filter((i: any) =>
-    !search || `${i.product?.name} ${i.product?.barcode ?? ''} ${i.product?.sku}`.toLowerCase().includes(search.toLowerCase())), [items, search])
+  const changePeriod = async (p: Period) => {
+    setPeriod(p)
+    if (!editable || !p.from || !p.to || p.to < p.from) return
+    const { error } = await supabase.rpc('fn_set_count_period', { p_count: id, p_from: p.from, p_to: p.to })
+    if (error) return toast.error(errMsg(error))
+    qc.invalidateQueries({ queryKey: ['stock-counts', 'list'] })
+  }
+  const damagedOf = (i: any) => Number(moves?.[i.product_id]?.damaged ?? 0)
+  const damagedCount = (items ?? []).filter((i: any) => damagedOf(i) > 0).length
+  const damagedQty = (items ?? []).reduce((s: number, i: any) => s + damagedOf(i), 0)
+  const rows = useMemo(() => (items ?? []).filter((i: any) => (!damagedOnly || damagedOf(i) > 0) && (
+    !search || `${i.product?.name} ${i.product?.barcode ?? ''} ${i.product?.sku}`.toLowerCase().includes(search.toLowerCase()))), [items, search, damagedOnly, moves]) // eslint-disable-line
 
   const filled = (items ?? []).filter((i: any) => actual[i.id] !== '' && actual[i.id] != null).length
 
@@ -91,14 +115,23 @@ export default function StockCountDetailPage() {
           {editable && can('stock_counts', 'approve') && <Button variant="gold" loading={busy} onClick={approve}><CheckCheck className="h-4 w-4" /> اعتماد النتيجة</Button>}
         </>} />
 
-      <div className="mb-3 flex max-w-sm gap-2"><div className="relative flex-1"><Search className="pointer-events-none absolute start-3 top-3 h-4 w-4 text-brand-300" />
+      <div className="card mb-3 p-3">
+        <div className="mb-2 text-xs font-semibold text-brand-600">فترة الجرد</div>
+        {period && <PeriodPicker value={period} onChange={(p) => void changePeriod(p)} />}
+        <p className="mt-2 text-xs text-brand-400">حركة كل منتج في هذا الموقع خلال الفترة، بتاريخ تسجيلها في النظام. تسوية الجرد تبقى على كمية النظام الحالية.</p>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2"><div className="flex w-full max-w-sm gap-2"><div className="relative flex-1"><Search className="pointer-events-none absolute start-3 top-3 h-4 w-4 text-brand-300" />
         <Input className="ps-10" placeholder="بحث بالاسم أو الباركود..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <ScanButton onScan={setSearch} /></div>
+        <button type="button" onClick={() => setDamagedOnly(!damagedOnly)} disabled={!damagedOnly && !damagedCount}
+          className={`rounded-xl border px-3 py-2.5 text-sm font-semibold disabled:opacity-50 ${damagedOnly ? 'border-red-600 bg-red-50 text-red-700' : 'border-cream-400 bg-surface text-brand-600'}`}>
+          المنتجات التالفة ({fmtNum(damagedCount)}) · الكمية {fmtNum(damagedQty)}</button></div>
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-cream-200 text-xs text-brand-700"><tr>
-            {['المنتج', 'الباركود', 'كمية النظام', 'الكمية الفعلية', 'الفرق', 'قيمة الفرق', 'السبب'].map((h) => <th key={h} className="px-3 py-2.5 text-start">{h}</th>)}</tr></thead>
+            {['المنتج', 'الباركود', 'أول الفترة', 'وارد', 'صادر', 'التالف', 'آخر الفترة', 'كمية النظام', 'الكمية الفعلية', 'الفرق', 'قيمة الفرق', 'السبب'].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 text-start">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-cream-200">
             {rows.map((i: any) => {
               const a = actual[i.id]
@@ -107,7 +140,11 @@ export default function StockCountDetailPage() {
                 <tr key={i.id}>
                   <td className="px-3 py-2 font-semibold">{i.product?.name}</td>
                   <td className="px-3 text-xs" dir="ltr">{i.product?.barcode ?? '—'}</td>
-                  <td className="px-3">{fmtNum(i.system_qty)}</td>
+                  {(['opening', 'in', 'out', 'damaged', 'closing'] as const).map((k) => {
+                    const v = Number(moves?.[i.product_id]?.[k] ?? 0)
+                    return <td key={k} className={`px-3 ${k === 'damaged' && v > 0 ? 'font-bold text-red-600' : 'text-brand-500'}`}>{movesLoading && !moves ? '…' : periodOk ? fmtNum(v) : '—'}</td>
+                  })}
+                  <td className="px-3 font-semibold">{fmtNum(i.system_qty)}</td>
                   <td className="px-3">{editable
                     ? <Input type="number" min={0} step="any" className="!w-28" value={a ?? ''} onChange={(e) => setActual({ ...actual, [i.id]: e.target.value })} />
                     : (i.actual_qty == null ? '—' : fmtNum(i.actual_qty))}</td>
@@ -119,7 +156,7 @@ export default function StockCountDetailPage() {
                 </tr>
               )
             })}
-            {!rows.length && <tr><td colSpan={7} className="p-10 text-center text-brand-300">لا توجد بنود</td></tr>}
+            {!rows.length && <tr><td colSpan={12} className="p-10 text-center text-brand-300">لا توجد بنود</td></tr>}
           </tbody>
         </table>
       </div>

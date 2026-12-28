@@ -8,7 +8,8 @@ import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
-import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/formatters'
+import { fmtDate, fmtDateTime, fmtMoney, round2 } from '@/lib/formatters'
+import { withCardTax } from '@/store/cart.store'
 import { SALE_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatCard } from '@/components/shared/StatCard'
@@ -39,6 +40,11 @@ export default function CustomerDetailPage() {
   const { data: exs } = useQuery({ queryKey: ['customer-exchanges', id], queryFn: async () => (await supabase.from('exchanges').select('*').eq('customer_id', id!).order('created_at', { ascending: false })).data ?? [] })
 
   const due = (inv ?? []).filter((i: any) => Number(i.remaining) > 0 && i.status !== 'cancelled')
+  // المتبقي الآجل + ضريبته التي تُضاف عند التحصيل
+  const dueWithTax = (i: any) => withCardTax(Number(i.remaining), Number(i.credit_tax_rate))
+  const sel: any = due.find((i: any) => i.id === f.invoice_id)
+  const dueRows: any[] = sel ? [sel] : due
+  const dueNet = round2(dueRows.reduce((s, i) => s + Number(i.remaining), 0)), dueAll = round2(dueRows.reduce((s, i) => s + dueWithTax(i), 0))
 
   const collect = async () => {
     const amount = Number(f.amount); const method = f.payment_method_id || methods?.find((m) => m.is_cash)?.id
@@ -70,7 +76,7 @@ export default function CustomerDetailPage() {
         { key: 't', header: 'الصافي', render: (r: any) => fmtMoney(r.total) }, { key: 'r', header: 'المتبقي', render: (r: any) => (Number(r.remaining) > 0 ? <b className="text-red-600">{fmtMoney(r.remaining)}</b> : '—') },
         { key: 's', header: 'الحالة', render: (r: any) => <StatusBadge map={SALE_STATUS} value={r.status} /> }] as Column<any>[]} />
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        <div><h3 className="mb-2 text-sm font-bold text-brand-700">المدفوعات (التحصيل)</h3><DataTable rows={pays} columns={[{ key: 'd', header: 'التاريخ', render: (r: any) => fmtDate(r.paid_at) }, { key: 'a', header: 'المبلغ', render: (r: any) => <b>{fmtMoney(r.amount)}</b> }, { key: 'm', header: 'الطريقة', render: (r: any) => r.method?.name }] as Column<any>[]} /></div>
+        <div><h3 className="mb-2 text-sm font-bold text-brand-700">المدفوعات (التحصيل)</h3><DataTable rows={pays} columns={[{ key: 'd', header: 'التاريخ', render: (r: any) => fmtDate(r.paid_at) }, { key: 'a', header: 'المبلغ', render: (r: any) => <><b>{fmtMoney(r.amount)}</b>{Number(r.tax_amount) > 0 && <div className="text-[11px] text-brand-400">منها ضريبة {fmtMoney(r.tax_amount)}</div>}</> }, { key: 'm', header: 'الطريقة', render: (r: any) => r.method?.name }] as Column<any>[]} /></div>
         <div><h3 className="mb-2 text-sm font-bold text-brand-700">المرتجعات</h3><DataTable rows={rets} columns={[{ key: 'n', header: 'الرقم', render: (r: any) => <span dir="ltr">{r.return_no}</span> }, { key: 'd', header: 'التاريخ', render: (r: any) => fmtDate(r.return_date) }, { key: 'a', header: 'المسترد', render: (r: any) => fmtMoney(r.refund_amount) }] as Column<any>[]} /></div>
         <div><h3 className="mb-2 text-sm font-bold text-brand-700">الاستبدالات</h3><DataTable rows={exs} columns={[{ key: 'n', header: 'الرقم', render: (r: any) => <span dir="ltr">{r.exchange_no}</span> }, { key: 'd', header: 'التاريخ', render: (r: any) => fmtDate(r.created_at) }, { key: 'a', header: 'الفرق', render: (r: any) => fmtMoney(r.difference) }] as Column<any>[]} /></div>
       </div>
@@ -78,8 +84,13 @@ export default function CustomerDetailPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="تحصيل مبلغ من العميل" size="sm" footer={<><Button variant="secondary" onClick={() => setOpen(false)}>إلغاء</Button><Button loading={busy} onClick={collect}>حفظ</Button></>}>
         <div className="space-y-4">
-          <Field label="الفاتورة"><Select value={f.invoice_id} onChange={(e) => { const i: any = due.find((x: any) => x.id === e.target.value); setF({ ...f, invoice_id: e.target.value, amount: i ? String(i.remaining) : f.amount }) }}>
-            <option value="">— اختر فاتورة مستحقة —</option>{due.map((i: any) => <option key={i.id} value={i.id}>{i.invoice_no} — متبقي {fmtMoney(i.remaining)}</option>)}</Select></Field>
+          <Field label="الفاتورة"><Select value={f.invoice_id} onChange={(e) => { const i: any = due.find((x: any) => x.id === e.target.value); setF({ ...f, invoice_id: e.target.value, amount: i ? String(dueWithTax(i)) : f.amount }) }}>
+            <option value="">— اختر فاتورة مستحقة —</option>{due.map((i: any) => <option key={i.id} value={i.id}>{i.invoice_no} — متبقي {fmtMoney(dueWithTax(i))}</option>)}</Select></Field>
+          {dueAll > dueNet && <div className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="flex justify-between"><span>المتبقي (آجل)</span><span>{fmtMoney(dueNet)}</span></div>
+            <div className="flex justify-between"><span>ضريبة القيمة المضافة</span><span>+ {fmtMoney(round2(dueAll - dueNet))}</span></div>
+            <div className="flex justify-between border-t border-amber-200 pt-1 font-bold"><span>المطلوب تحصيله</span><span>{fmtMoney(dueAll)}</span></div>
+          </div>}
           <Field label="المبلغ *"><Input type="number" min={0} step="any" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           <Field label="طريقة الدفع"><Select value={f.payment_method_id} onChange={(e) => setF({ ...f, payment_method_id: e.target.value })}><option value="">نقدي (افتراضي)</option>{methods?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
           {!shift && <p className="text-xs text-gold-800">لا توجد وردية مفتوحة: يُسجَّل التحصيل بدون صندوق وردية.</p>}

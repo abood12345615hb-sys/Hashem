@@ -212,7 +212,7 @@ function InventoryTab({ canEdit }: { canEdit: boolean }) {
 function PosTaxCard() {
   const isAdmin = useAuth((s) => s.profile?.role.code === 'super_admin')
   const qc = useQueryClient()
-  const { v, setV, save, busy, loading } = useSettingForm<PosTaxSetting>('tax.pos_payments', { cash: false, transfer: false })
+  const { v, setV, save, busy, loading } = useSettingForm<PosTaxSetting>('tax.pos_payments', { cash: false, transfer: false, credit: true })
   const row = (label: string, on: boolean, set?: (x: boolean) => void) => (
     <label className={clsx('flex items-center gap-2 rounded-xl border p-3 text-sm font-semibold', on ? 'border-brand-700 bg-brand-50' : 'border-cream-300', (!set || !isAdmin) && 'cursor-not-allowed opacity-80')}>
       <input type="checkbox" className="accent-brand-700" checked={on} disabled={!set || !isAdmin} onChange={(e) => set?.(e.target.checked)} />{label}
@@ -220,12 +220,13 @@ function PosTaxCard() {
   )
   return (
     <SettingCard title="ضريبة نقطة البيع حسب طريقة الدفع" canEdit={isAdmin} busy={busy} loading={loading} onSave={async () => { await save(); void qc.invalidateQueries({ queryKey: ['pos-tax-types'] }) }}>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {row('شبكة (دائماً)', true)}
         {row('نقدي', !!v.cash, (cash) => setV({ ...v, cash }))}
         {row('تحويل', !!v.transfer, (transfer) => setV({ ...v, transfer }))}
+        {row('آجل (عند التحصيل)', v.credit !== false, (credit) => setV({ ...v, credit }))}
       </div>
-      <p className="text-xs text-brand-300">تُضاف نسبة الضريبة فوق صافي الفاتورة بعد الخصم للطرق المحددة. عند تحديد الطرق الثلاث تشمل البيع الآجل أيضاً. يسري على الفواتير الجديدة فقط.</p>
+      <p className="text-xs text-brand-300">تُضاف نسبة الضريبة فوق صافي الفاتورة بعد الخصم للطرق المحددة. البيع الآجل: تُضاف ضريبة المتبقي عند تحصيله من العميل بأي طريقة، نقداً أو تحويلاً أو شبكة. عند تحديد النقد والتحويل معاً تُحتسب على الفاتورة كلها وقت البيع. يسري على الفواتير الجديدة فقط.</p>
     </SettingCard>
   )
 }

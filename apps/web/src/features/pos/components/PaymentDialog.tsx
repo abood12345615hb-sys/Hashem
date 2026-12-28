@@ -13,6 +13,9 @@ import { Input, Select } from '@/components/ui/Field'
 /** amount بالعملة الأساسية دائماً؛ لطريقة دفع بعملة أجنبية يُرسل amount_fc وسعر الصرف أيضاً */
 export interface PaymentLine { payment_method_id: string; amount: number; received_amount: number; currency_code?: string | null; amount_fc?: number | null; exchange_rate?: number | null }
 
+/** سطر «آجل» في نافذة الدفع: ليس دفعة، بل المتبقي على العميل */
+const CREDIT = 'credit'
+
 /** net = صافي الفاتورة قبل الضريبة. الضريبة (taxRate) تُضاف على المدفوع بالأنواع taxTypes فقط */
 export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy }: {
   net: number; taxRate: number; taxTypes: string[]; onClose: () => void; onConfirm: (payments: PaymentLine[], sums: { tax: number; total: number }) => void; busy: boolean
@@ -37,7 +40,7 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
   const dcq = useDebounce(cq.trim(), 250)
 
   useEffect(() => {
-    if (methods?.length && lines.length === 0 && net > 0) { // سلة بدون سعر (أكياس فقط): لا دفع
+    if (methods?.length && lines.length === 0 && net > 0) { // سلة مجانية (كل منتجاتها بلا سعر بيع): لا دفع
       const cash = methods.find((m) => m.is_cash && !isForeign(m.currency_code)) ?? methods[0]
       const amount = taxTypes.includes(cash.type) ? withCardTax(net, taxRate) : net
       setLines([{ payment_method_id: cash.id, amount, received_amount: amount }])
@@ -60,6 +63,8 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
   const cleanPhone = (v: string) => v.replace(/[^0-9+]/g, '')
   const phoneOk = (v: string) => cleanPhone(v).replace('+', '').length >= 7
 
+  const isCredit = (l: PaymentLine) => l.payment_method_id === CREDIT
+  const payLines = lines.filter((l) => !isCredit(l))
   const isTaxed = (id: string) => taxTypes.includes(methods?.find((m) => m.id === id)?.type ?? '')
   // كل الأنواع خاضعة: الضريبة على الفاتورة كلها (تشمل الآجل)
   const allTaxed = ['bank', 'cash', 'transfer'].every((x) => taxTypes.includes(x))
@@ -68,6 +73,8 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
   const paid = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const received = round2(lines.reduce((s, l) => s + (Number(l.received_amount) || 0), 0))
   const remaining = round2(total - paid)
+  // ضريبة المتبقي الآجل: لا تدخل الفاتورة الآن، وتُضاف عند تحصيله
+  const creditTax = !allTaxed && taxTypes.includes('credit') && remaining > 0 ? round2(withCardTax(remaining, taxRate) - remaining) : 0
   const change = Math.max(round2(received - paid), 0)
   const overpaid = paid > total
   const creditBlocked = remaining > 0 && creditCfg?.value === false
@@ -81,7 +88,7 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
   return (
     <Modal open onClose={onClose} title="إتمام الدفع" size="md"
       footer={<><Button variant="secondary" onClick={onClose}>رجوع</Button>
-        <Button variant="success" size="lg" loading={busy} disabled={overpaid || customerMissing || creditNeedsCustomer || creditBlocked || lines.some((l) => !(l.amount > 0) || (!!curOf(l.payment_method_id) && !(l.exchange_rate! > 0)))} onClick={() => onConfirm(lines, { tax, total })}>إتمام البيع</Button></>}>
+        <Button variant="success" size="lg" loading={busy} disabled={overpaid || customerMissing || creditNeedsCustomer || creditBlocked || payLines.some((l) => !(l.amount > 0) || (!!curOf(l.payment_method_id) && !(l.exchange_rate! > 0)))} onClick={() => onConfirm(payLines, { tax, total })}>إتمام البيع</Button></>}>
       <div className="mb-4 rounded-xl bg-brand-50 p-4 text-center">
         <div className="text-xs text-stone-500">المطلوب</div>
         <div className="text-3xl font-bold text-brand-700">{fmtMoney(total)}</div>
@@ -94,7 +101,13 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
         {lines.map((l, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2">
             <Select value={l.payment_method_id} onChange={(e) => {
-              const id = e.target.value; const c = curOf(id); const r = c ? rates[c] ?? 0 : 0
+              const id = e.target.value
+              if (id === CREDIT) return update(i, { payment_method_id: CREDIT, amount: 0, received_amount: 0, currency_code: null, amount_fc: null, exchange_rate: null })
+              if (isCredit(l)) { // من آجل إلى دفع: يُسدَّد المتبقي بهذه الطريقة
+                const left = Math.max(remaining, 0), a = isTaxed(id) ? withCardTax(left, taxRate) : left
+                return update(i, withFc({ payment_method_id: id, amount: a, received_amount: a }, rates[curOf(id) ?? ''] ? round2(a / rates[curOf(id)!]) : 0))
+              }
+              const c = curOf(id); const r = c ? rates[c] ?? 0 : 0
               // التبديل من/إلى الشبكة يضيف ضريبتها على مبلغ السطر أو يزيلها
               const was = isTaxed(l.payment_method_id), now = isTaxed(id)
               const amount = was === now ? l.amount : now ? withCardTax(l.amount, taxRate) : withoutCardTax(l.amount, taxRate)
@@ -103,14 +116,16 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
                 : { payment_method_id: id, currency_code: null, amount_fc: null, exchange_rate: null, amount, received_amount })
             }}>
               {methods?.map((m) => <option key={m.id} value={m.id}>{m.name}{isForeign(m.currency_code) ? ` (${m.currency_code})` : ''}</option>)}
+              {creditCfg?.value !== false && (isCredit(l) || !lines.some(isCredit)) && <option value={CREDIT}>آجل</option>}
             </Select>
-            {curOf(l.payment_method_id) ? <>
+            {isCredit(l) ? <div className="col-span-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">على العميل <b>{fmtMoney(Math.max(remaining, 0))}</b>{creditTax > 0 && <div className="text-xs">+ {fmtMoney(creditTax)} ضريبة تُضاف عند التحصيل</div>}</div>
+            : curOf(l.payment_method_id) ? <>
               <Input type="number" min={0} step="any" placeholder={`المبلغ ${byCode(curOf(l.payment_method_id))?.symbol ?? ''}`} value={l.amount_fc || ''}
                 onChange={(e) => setLines(lines.map((x, k) => (k === i ? withFc(x, Number(e.target.value)) : x)))} />
               <div className="text-xs text-stone-500">{rates[curOf(l.payment_method_id)!] ? `= ${fmtMoney(l.amount)} (سعر ${rates[curOf(l.payment_method_id)!]})` : <span className="text-red-600">لا يوجد سعر صرف</span>}</div>
             </> : <>
               <Input type="number" min={0} step="any" placeholder="المبلغ" value={l.amount || ''}
-                onChange={(e) => { const v = Number(e.target.value); update(i, { amount: v, received_amount: Math.max(v, l.received_amount) }) }} />
+                onChange={(e) => { const v = Number(e.target.value); update(i, { amount: v, received_amount: lines.some(isCredit) ? v : Math.max(v, l.received_amount) }) }} />
               <Input type="number" min={0} step="any" placeholder="المستلم" value={l.received_amount || ''} onChange={(e) => update(i, { received_amount: Number(e.target.value) })} />
             </>}
             <button className="rounded p-2 text-red-500 hover:bg-red-50" onClick={() => setLines(lines.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></button>
@@ -137,6 +152,7 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
         {lines.filter((l) => l.amount_fc && l.currency_code).map((l, k) => <div key={k} className="flex justify-between text-xs text-brand-500"><span>منها بعملة أجنبية</span><span>{fmtFc(l.amount_fc!, byCode(l.currency_code)?.symbol ?? l.currency_code!, byCode(l.currency_code)?.decimals)}</span></div>)}
         <div className="flex justify-between text-emerald-700"><span>الباقي للعميل</span><b>{fmtMoney(change)}</b></div>
         {remaining > 0 && <div className="flex justify-between text-red-600"><span>المتبقي (آجل)</span><b>{fmtMoney(remaining)}</b></div>}
+        {creditTax > 0 && <div className="flex justify-between text-amber-700"><span>المطلوب عند التحصيل (مع الضريبة)</span><b>{fmtMoney(round2(remaining + creditTax))}</b></div>}
         {creditBlocked && <div className="text-red-600">البيع الآجل غير مسموح — يجب سداد كامل المبلغ</div>}
         {overpaid && <div className="text-red-600">المبلغ أكبر من الإجمالي — اجعل الزيادة في خانة «المستلم» فقط</div>}
       </div>
