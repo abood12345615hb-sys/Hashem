@@ -10,7 +10,7 @@ import { useAuth } from '@/store/auth.store'
 import { computeSale, useCart, withCardTax } from '@/store/cart.store'
 import { useCategories, useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useDebounce } from '@/hooks/useDebounce'
-import { fmtMoney, fmtNum, round2 } from '@/lib/formatters'
+import { fmtMoney, fmtNum } from '@/lib/formatters'
 import { isNative, scanBarcode } from '@/lib/platform'
 import { enqueueSale, isNetworkError, onSynced, startOfflineSync, useOffline, withCache } from '@/lib/offline'
 import { OfflineQueueDialog } from '../components/OfflineQueueDialog'
@@ -292,7 +292,6 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         paid_amount: Number(inv.paid_amount),
         change_amount: Number(inv.change_amount),
         remaining: Number(inv.remaining),
-        credit_tax: round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining)),
         payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
         note: inv.note,
       })

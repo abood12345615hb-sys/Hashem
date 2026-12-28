@@ -8,8 +8,7 @@ import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useAuth } from '@/store/auth.store'
-import { fmtDateTime, fmtMoney, fmtNum, round2 } from '@/lib/formatters'
-import { withCardTax } from '@/store/cart.store'
+import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
 import { SALE_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ReceiptModal, receiptQty, type ReceiptData } from '@/components/shared/Receipt'
@@ -77,16 +76,13 @@ export default function InvoiceDetailPage() {
   const netAfter = Number(inv.total) - returnsValue
   const paidAfter = Number(inv.paid_amount) - refundedCash
 
-  // ضريبة المتبقي الآجل تُضاف عند تحصيله
-  const creditTax = round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining))
-
   const toReceipt = (): ReceiptData => ({
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, branch: inv.branch?.name, cashier: inv.seller?.full_name, customer: inv.customer?.name,
     items: inv.items.map((i: any) => ({ name: i.product?.name, qty: Number(i.qty), unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
     subtotal: Number(inv.subtotal), discount: Number(inv.discount), tax_amount: Number(inv.tax_amount), total: Number(inv.total),
     paid_amount: Number(inv.paid_amount), change_amount: Number(inv.change_amount), remaining: Number(inv.remaining),
     payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
-    note: inv.note, credit_tax: creditTax,
+    note: inv.note,
     ...(returnsValue > 0 ? { returns_total: returnsValue, refunded: refundedCash, net_after_returns: netAfter } : {}),
   })
 
@@ -184,7 +180,6 @@ export default function InvoiceDetailPage() {
             </>
           )}
           {Number(inv.remaining) > 0 && <div className="flex justify-between text-red-600"><span>المتبقي</span><b>{fmtMoney(inv.remaining)}</b></div>}
-          {creditTax > 0 && <div className="flex justify-between text-amber-700"><span>ضريبة تُضاف عند التحصيل</span><span>+ {fmtMoney(creditTax)}</span></div>}
         </div>
       </div>
 

@@ -18,7 +18,6 @@ export interface ReceiptData {
   subtotal: number; discount: number; tax_amount: number; total: number
   paid_amount: number; change_amount: number; remaining: number
   payments?: { method: string; amount: number }[]
-  /** ضريبة المتبقي الآجل، تُضاف عند تحصيله */ credit_tax?: number
   note?: string | null
   /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
   returns_total?: number; refunded?: number; net_after_returns?: number
@@ -148,7 +147,6 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           {!!data.refunded && <Row l="المُسترد للعميل" v={`- ${fmtMoney(data.refunded)}`} />}
           {data.change_amount > 0 && <Row l="الباقي للعميل" v={fmtMoney(data.change_amount)} />}
           {data.remaining > 0 && <Row l="المتبقي (آجل)" v={fmtMoney(data.remaining)} />}
-          {data.remaining > 0 && !!data.credit_tax && <Row l="ضريبة تُضاف عند التحصيل" v={`+ ${fmtMoney(data.credit_tax)}`} />}
           </>}
 
           {data.note && <div className="mt-2 whitespace-pre-line break-words rounded border border-dashed border-stone-400 px-2 py-1.5"><b>ملاحظة الفاتورة:</b> {data.note}</div>}
