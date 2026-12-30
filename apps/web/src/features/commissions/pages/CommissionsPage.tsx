@@ -54,6 +54,7 @@ export default function CommissionsPage() {
     { key: 'eligible_sales', header: 'المحتسب للعمولة', render: (r) => fmtMoney(r.eligible_sales) },
     { key: 'rate', header: 'النسبة %', render: (r) => `${r.rate}%` },
     { key: 'amount', header: 'قيمة العمولة', render: (r) => <b className="text-brand-800">{fmtMoney(r.amount)}</b> },
+    { key: 'paid_in_expenses', header: 'صُرف من المصروفات', render: (r) => fmtMoney(r.paid_in_expenses ?? 0) },
     { key: 'status', header: 'حالة الصرف', render: (r) => <StatusBadge map={ST} value={r.status} /> },
   ]
   return (

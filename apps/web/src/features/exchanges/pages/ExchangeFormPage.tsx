@@ -35,7 +35,7 @@ export default function ExchangeFormPage() {
     queryKey: ['exchange-invoice', invId], enabled: !!invId,
     queryFn: async () => {
       const { data, error } = await supabase.from('sales_invoices')
-        .select('id,invoice_no,status,total,tax_amount,tax_scope,prices_include_tax,items:sales_invoice_items(id,qty,line_total,product:products(name))').eq('id', invId).single()
+        .select('id,invoice_no,status,customer_id,remaining,total,tax_amount,tax_scope,prices_include_tax,items:sales_invoice_items(id,qty,line_total,product:products(name))').eq('id', invId).single()
       if (error) throw error
       return data
     },
@@ -80,6 +80,8 @@ export default function ExchangeFormPage() {
     return { ret: round2(ret), nw: round2(nw), diff: round2(nw - ret) }
   }, [inv, rQty, given, byCard, taxRate])
 
+  // ما يستحقه العميل يُخصم من المتبقي عليه في الفاتورة أولاً، ويُرد الباقي فقط
+  const credit = totals.diff < 0 && inv?.customer_id ? Math.min(-totals.diff, Number(inv.remaining ?? 0)) : 0
   const addGiven = (p: PickedProduct) => {
     if (given.some((g) => g.product.id === p.id)) return toast.info('المنتج مضاف مسبقاً')
     setGiven([...given, { product: p, qty: 1, price: Number(p.retail_price) }])
@@ -96,7 +98,7 @@ export default function ExchangeFormPage() {
     } })
     setBusy(false)
     if (error) return toast.error(errMsg(error))
-    toast.success(`تم الاستبدال ${data.exchange_no}`)
+    toast.success(Number(data.credit_amount) > 0 ? `تم الاستبدال ${data.exchange_no} وخُصم ${fmtMoney(data.credit_amount)} من دين العميل` : `تم الاستبدال ${data.exchange_no}`)
     qc.invalidateQueries({ queryKey: ['exchanges'] }); qc.invalidateQueries({ queryKey: ['stock-status'] })
     nav('/exchanges')
   }
@@ -151,7 +153,8 @@ export default function ExchangeFormPage() {
               <div className="flex justify-between"><span>قيمة المنتج المرجَع</span><b>{fmtMoney(totals.ret)}</b></div>
               <div className="flex justify-between"><span>قيمة البديل</span><b>{fmtMoney(totals.nw)}</b></div>
               <div className={`flex justify-between border-t border-cream-300 pt-2 text-base font-bold ${totals.diff > 0 ? 'text-emerald-700' : totals.diff < 0 ? 'text-red-600' : ''}`}>
-                <span>{totals.diff > 0 ? 'المطلوب من العميل' : totals.diff < 0 ? 'المطلوب إرجاعه للعميل' : 'بدون فرق'}</span><span>{fmtMoney(Math.abs(totals.diff))}</span></div>
+                <span>{totals.diff > 0 ? 'المطلوب من العميل' : totals.diff < 0 ? (credit > 0 && credit >= -totals.diff ? 'مستحق للعميل' : 'المطلوب إرجاعه للعميل') : 'بدون فرق'}</span><span>{fmtMoney(Math.abs(totals.diff))}</span></div>
+              {credit > 0 && <div className="flex justify-between text-brand-600"><span>يُخصم من دين العميل على الفاتورة</span><b>{fmtMoney(credit)}</b></div>}
               <p className="text-[11px] text-brand-300">الضريبة على الفرق تتبع طريقة تسويته. الرقم النهائي يحسبه الخادم.</p>
             </div>
           </div>

@@ -50,6 +50,8 @@ const MAP: Record<string, string> = {
   JE_UNBALANCED: 'القيد غير متوازن (مجموع المدين ≠ مجموع الدائن)',
   JE_NEEDS_TWO_LINES: 'القيد يحتاج سطرين على الأقل',
   PERIOD_LOCKED: 'الفترة المحاسبية مقفلة حتى',
+  ORDER_ALREADY_INVOICED: 'أمر البيع هذا صدرت له فاتورة من قبل أو أُلغي',
+  COUNT_OUTDATED: 'الكمية المتوفرة الآن أقل من فرق الجرد. أعد عدّ المنتج',
   ACCOUNT_MAPPING_MISSING: 'حساب الترحيل غير معرّف في إعدادات الدليل المحاسبي',
   ACCOUNT_IS_GROUP: 'لا يمكن الترحيل إلى حساب رئيسي',
   INVALID_ADJUSTMENT_ACCOUNT: 'لا يصلح هذا الحساب طرفاً مقابلاً لتسوية المخزون — اختر حساب مصروف أو إيراد',

@@ -118,7 +118,7 @@ export default function StockCountDetailPage() {
       <div className="card mb-3 p-3">
         <div className="mb-2 text-xs font-semibold text-brand-600">فترة الجرد</div>
         {period && <PeriodPicker value={period} onChange={(p) => void changePeriod(p)} />}
-        <p className="mt-2 text-xs text-brand-400">حركة كل منتج في هذا الموقع خلال الفترة، بتاريخ تسجيلها في النظام. تسوية الجرد تبقى على كمية النظام الحالية.</p>
+        <p className="mt-2 text-xs text-brand-400">حركة كل منتج في هذا الموقع خلال الفترة، بتاريخ تسجيلها في النظام. الفرق يُحسب على كمية النظام وقت حفظ العدّ، فلا يؤثر فيه ما يُباع بعده.</p>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2"><div className="flex w-full max-w-sm gap-2"><div className="relative flex-1"><Search className="pointer-events-none absolute start-3 top-3 h-4 w-4 text-brand-300" />

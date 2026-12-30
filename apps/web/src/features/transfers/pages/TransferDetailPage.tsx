@@ -2,9 +2,10 @@ import { useRun } from '@/hooks/useRun'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Barcode, CheckCheck, PackageCheck, Send, Truck } from 'lucide-react'
+import { ArrowRight, Barcode, CheckCheck, PackageCheck, Send, Truck, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { toast } from '@/store/toast.store'
+import { askConfirm } from '@/store/confirm.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
 import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
@@ -58,6 +59,11 @@ export default function TransferDetailPage() {
   }
 
   const canIssue = can('transfers', 'approve') && t.status === 'created'
+  const canCancel = (can('transfers', 'cancel') || can('transfers', 'approve')) && t.status === 'created'
+  const cancel = async () => {
+    if (await askConfirm({ title: 'إلغاء التحويل؟', description: 'لم تُصرف البضاعة بعد. الإلغاء يفك حجز كمياتها ولا يغيّر المخزون.', confirmLabel: 'إلغاء التحويل', cancelLabel: 'رجوع', tone: 'danger' }))
+      await run('fn_cancel_transfer', { p_transfer: t.id }, 'أُلغي التحويل وعادت كمياته متاحة')
+  }
   const canTransit = can('transfers', 'update') && t.status === 'issued' && (seesAllBranches || myBranch === t.from_branch_id)
   // الاستلام: مدير الفرع (فرعه وبوثاته) أو مدير المخزن فقط — لا مدير النظام ولا الإدارة الرئيسية
   const canReceive = can('transfers', 'update') && ['issued', 'in_transit'].includes(t.status) && canReceiveTransfers
@@ -138,6 +144,7 @@ export default function TransferDetailPage() {
           </tbody>
         </table>
         <div className="flex flex-wrap justify-end gap-2 border-t border-cream-200 p-3">
+          {canCancel && <Button variant="secondary" loading={busy} onClick={cancel}><X className="h-4 w-4" /> إلغاء التحويل</Button>}
           {canIssue && <Button loading={busy} onClick={() => run('fn_issue_transfer', { p_transfer: t.id }, 'تم صرف البضاعة من المخزن')}><Send className="h-4 w-4" /> صرف البضاعة</Button>}
           {canTransit && <Button variant="secondary" loading={busy} onClick={() => run('fn_set_transfer_in_transit', { p_transfer: t.id }, 'التحويل قيد النقل')}><Truck className="h-4 w-4" /> قيد النقل</Button>}
           {canReceive && <Button variant="success" loading={busy} disabled={!allChecked} onClick={receive}><PackageCheck className="h-4 w-4" /> تأكيد الاستلام</Button>}

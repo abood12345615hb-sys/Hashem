@@ -51,12 +51,13 @@ const branchNames = async () => {
   return new Map((data ?? []).map((b: any) => [b.id, b.name]))
 }
 
-// صافي الصندوق = المبيعات النقدية − المرتجعات النقدية + فرق الاستبدال النقدي − المخصوم من المبيعات
+// صافي الصندوق = المبيعات النقدية − المرتجعات النقدية + فرق الاستبدال النقدي + التحصيل النقدي + الإيرادات الأخرى النقدية − المخصوم من المبيعات
 const SALES_EXP_COLS: ReportCol[] = [{ key: 'day', header: 'اليوم', type: 'date' }, { key: 'branch', header: 'الفرع' },
   { key: 'sales', header: 'المبيعات', type: 'money' }, { key: 'expenses', header: 'المصروفات', type: 'money' },
   { key: 'deducted', header: 'المخصوم من المبيعات', type: 'money' }, { key: 'net_box', header: 'صافي الصندوق', type: 'money' },
   { key: 'cash_sales', header: 'المبيعات النقدية', type: 'money' }, { key: 'cash_returns', header: 'المرتجعات النقدية', type: 'money' },
-  { key: 'exchange_cash', header: 'فرق الاستبدال النقدي', type: 'money' }, { key: 'invoices', header: 'الفواتير', type: 'num' }]
+  { key: 'exchange_cash', header: 'فرق الاستبدال النقدي', type: 'money' }, { key: 'collections', header: 'التحصيل النقدي من الآجل', type: 'money' },
+  { key: 'other_income', header: 'إيرادات أخرى نقدية', type: 'money' }, { key: 'invoices', header: 'الفواتير', type: 'num' }]
 
 const EMP_COLS: Record<string, ReportCol[]> = {
   summary: [{ key: 'employee', header: 'الموظف' }, { key: 'branch', header: 'الفرع' }, { key: 'invoices', header: 'فواتير البيع', type: 'num' }, { key: 'total', header: 'إجمالي المبيعات', type: 'money' },
@@ -86,7 +87,7 @@ export const REPORTS: ReportDef[] = [
 
   { code: 'sales_expenses', title: 'المبيعات والمصروفات وصافي الصندوق', group: 'المبيعات', desc: 'لكل يوم أو شهر: المبيعات والمصروفات والمخصوم منها وصافي النقد',
     kinds: { label: 'العرض', options: [['day', 'يومي'], ['month', 'شهري']] },
-    totals: ['invoices', 'sales', 'cash_sales', 'cash_returns', 'exchange_cash', 'expenses', 'deducted', 'net_box'],
+    totals: ['invoices', 'sales', 'cash_sales', 'cash_returns', 'exchange_cash', 'collections', 'other_income', 'expenses', 'deducted', 'net_box'],
     cols: SALES_EXP_COLS, colsFor: (k) => (k === 'month' ? [{ key: 'month', header: 'الشهر' }, ...SALES_EXP_COLS.slice(1)] : SALES_EXP_COLS),
     fetch: async (c) => ok(await supabase.rpc('fn_sales_expense_report', { p_from: c.from, p_to: c.to, p_branch: c.branch || null, p_monthly: c.kind === 'month' })) },
 
@@ -178,7 +179,7 @@ export const REPORTS: ReportDef[] = [
     totals: ['total_wholesale_value'],
     cols: [{ key: 'transfer_no', header: 'رقم التحويل' }, { key: 'transfer_date', header: 'التاريخ', type: 'date' }, { key: 'from', header: 'من', value: (r) => r.from_b?.name }, { key: 'to', header: 'إلى', value: (r) => r.to_b?.name },
       { key: 'total_wholesale_value', header: 'القيمة (جملة)', type: 'money' }, { key: 'status', header: 'الحالة', value: (r) => st(TRANSFER_STATUS, r.status) }],
-    fetch: async (c) => { let q = supabase.from('stock_transfers').select('*, from_b:branches!from_branch_id(name), to_b:branches!to_branch_id(name)').gte('transfer_date', c.from).lte('transfer_date', c.to).order('transfer_date'); if (c.branch) q = q.or(`from_branch_id.eq.${c.branch},to_branch_id.eq.${c.branch}`); return ok(await q.limit(5000)) } },
+    fetch: async (c) => { let q = supabase.from('stock_transfers').select('*, from_b:branches!from_branch_id(name), to_b:branches!to_branch_id(name)').gte('transfer_date', c.from).lte('transfer_date', c.to).neq('status', 'cancelled').order('transfer_date'); if (c.branch) q = q.or(`from_branch_id.eq.${c.branch},to_branch_id.eq.${c.branch}`); return ok(await q.limit(5000)) } },
 
   { code: 'requests', title: 'تقرير طلبات الفروع', group: 'المخزون', desc: 'طلبات البضاعة وحالاتها ومن اعتمدها',
     kinds: { label: 'حالة الطلب', options: [['', 'كل الحالات'], ...Object.entries(REQUEST_STATUS).map(([k, v]) => [k, v[0]] as [string, string])] },

@@ -7,7 +7,7 @@ export const REQUEST_STATUS: Record<string, [string, Tone]> = {
 }
 export const TRANSFER_STATUS: Record<string, [string, Tone]> = {
   created: ['تم الإنشاء', 'blue'], issued: ['تم الصرف', 'purple'], in_transit: ['قيد النقل', 'amber'],
-  received: ['تم الاستلام', 'green'], has_difference: ['يوجد اختلاف', 'red'],
+  received: ['تم الاستلام', 'green'], has_difference: ['يوجد اختلاف', 'red'], cancelled: ['ملغى', 'gray'],
 }
 export const SALE_STATUS: Record<string, [string, Tone]> = {
   completed: ['مكتملة', 'green'], partially_returned: ['مرتجع جزئي', 'amber'],
