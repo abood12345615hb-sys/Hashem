@@ -31,7 +31,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <Toaster />
       <ConfirmHost />
       <ScannerHost />
-      <InstallBanner />
+      {!import.meta.env.VITE_TRIAL && <InstallBanner />}
       <IosInstallHelp />
     </QueryClientProvider>
   )
