@@ -22,7 +22,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       <div className="flex items-center gap-1.5 sm:gap-3">
         <ThemeToggle />
         <LangToggle />
-        <InstallButton />
+        {!import.meta.env.VITE_TRIAL && <InstallButton />}
         <NotificationBell />
         <div className="flex items-center gap-2.5 rounded-full border border-cream-300 bg-surface py-1 pe-3 ps-1 shadow-sm">
           <CompanyMark className="h-8 w-8 rounded-full text-sm" fallback={initial} />
