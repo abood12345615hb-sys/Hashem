@@ -71,4 +71,4 @@ if [ "$(cat "$SB/.functions-hash" 2>/dev/null)" != "$h" ]; then docker compose r
 git -C "$SRC" rev-parse HEAD > "$SB/.deployed"
 # بيانات دخول لوحة Studio لصاحب السيرفر فقط
 ( umask 077; printf 'https://%s\nuser: %s\npassword: %s\n' "$API_HOST" "$(env_get DASHBOARD_USERNAME)" "$(env_get DASHBOARD_PASSWORD)" > /root/supabase-studio.txt )
-status "deploy:done" ok "$(sql postgres -Atc "select 'tables='||(select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r')||' functions='||(select count(*) from pg_proc where pronamespace='public'::regnamespace)||' policies='||(select count(*) from pg_policies)||' users='||(select count(*) from auth.users)") ipv6=$(curl -6 -s -m 8 -o /dev/null -w '%{http_code}' https://github.com https://www.google.com 2>/dev/null || true)"
+status "deploy:done" ok "$(sql postgres -Atc "select 'tables='||(select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r')||' functions='||(select count(*) from pg_proc where pronamespace='public'::regnamespace)||' policies='||(select count(*) from pg_policies)||' users='||(select count(*) from auth.users)")"
