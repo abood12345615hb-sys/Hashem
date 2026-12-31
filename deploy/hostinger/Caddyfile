@@ -5,6 +5,12 @@
         reverse_proxy api-gw:8000
     }
 
+    handle /robots.txt {
+        respond "User-agent: *
+Disallow: /
+" 200
+    }
+
     # حالة السيرفر ومفتاح anon العام فقط
     handle_path /hashem/* {
         root * /srv/public
