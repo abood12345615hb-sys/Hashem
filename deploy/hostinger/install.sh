@@ -8,7 +8,7 @@ trap 'status "install:$STEP" error "line $LINENO"' ERR
 
 STEP=packages; status "install:$STEP" running
 export DEBIAN_FRONTEND=noninteractive
-if [ "${SKIP_OS:-0}" = 0 ]; then
+if [ "${SKIP_OS:-0}" = 0 ] && [ ! -f /var/lib/hashem-os-ready ]; then  # مرة واحدة فقط
   echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/99lock-timeout
   apt-get update -qq
   apt-get install -y -qq git jq openssl curl ca-certificates fail2ban unattended-upgrades ufw
@@ -19,6 +19,7 @@ if [ "${SKIP_OS:-0}" = 0 ]; then
     echo '/swapfile none swap sw 0 0' >> /etc/fstab
     echo 'vm.swappiness=10' > /etc/sysctl.d/99-hashem.conf; sysctl -q --system || true
   fi
+  touch /var/lib/hashem-os-ready
 fi
 
 if [ ! -f "$SB/.installed" ]; then
