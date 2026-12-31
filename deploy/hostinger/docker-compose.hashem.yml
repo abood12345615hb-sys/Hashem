@@ -1,0 +1,13 @@
+services:
+  caddy:
+    volumes:
+      - /srv/hashem/public:/srv/public:ro
+  # قاعدة البيانات متاحة من داخل السيرفر فقط
+  supavisor:
+    ports: !override
+      - 127.0.0.1:${POSTGRES_PORT}:5432
+      - 127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543
+  functions:
+    environment:
+      ALLOWED_ORIGINS: ${SITE_URL}
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
