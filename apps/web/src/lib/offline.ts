@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from './supabase'
+import { env } from './env'
 
 /**
  * العمل دون اتصال لنقطة البيع:
@@ -41,6 +42,16 @@ export const clearOfflineCache = () => run('kv', 'readwrite', (s) => s.clear()).
 
 export const kvSet = (key: string, value: unknown) => run('kv', 'readwrite', (s) => s.put(value, key)).catch(() => undefined)
 export const kvGet = <T,>(key: string) => run<T | undefined>('kv', 'readonly', (s) => s.get(key) as IDBRequest<T | undefined>).catch(() => undefined)
+
+// تغيّر سيرفر البيانات: النسخ المحلية (المنتجات، المخزون، الوردية، الشعار) تخص السيرفر السابق فتُمسح.
+// طابور المبيعات غير المرفوعة لا يُمس.
+try {
+  if (localStorage.getItem('hashim.server') !== env.supabaseUrl) {
+    localStorage.removeItem('hashim.branding')
+    void clearOfflineCache()
+    localStorage.setItem('hashim.server', env.supabaseUrl)
+  }
+} catch { /* التخزين غير متاح */ }
 
 /** خطأ شبكة (لا اتصال / انقطاع) وليس رفضاً من الخادم */
 export function isNetworkError(e: unknown): boolean {
