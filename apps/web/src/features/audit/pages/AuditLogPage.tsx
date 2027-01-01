@@ -1,3 +1,4 @@
+import { usePermission } from '@/hooks/usePermission'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Eye, Search } from 'lucide-react'
@@ -34,6 +35,7 @@ const changed = (o: any, n: any) => Object.keys(o ?? {}).filter((k) => k !== 'up
 const shortUA = (ua?: string) => !ua ? '' : /windows/i.test(ua) ? 'Windows' : /android/i.test(ua) ? 'Android' : /iphone|ipad/i.test(ua) ? 'iOS' : /mac/i.test(ua) ? 'macOS' : 'جهاز'
 
 export default function AuditLogPage() {
+  const { can } = usePermission()
   const [from, setFrom] = useState(toISODate(new Date(Date.now() - 6 * 86400000)))
   const [to, setTo] = useState(toISODate(new Date()))
   const [module, setModule] = useState('')
@@ -91,7 +93,7 @@ export default function AuditLogPage() {
   return (
     <>
       <PageHeader title="سجل العمليات" subtitle="كل إضافة وتعديل وحذف ودخول في النظام: من، متى، من أي فرع وجهاز وعنوان IP"
-        actions={<Button variant="secondary" onClick={exportCsv} disabled={!data?.length}><Download className="h-4 w-4" /> تصدير Excel</Button>} />
+        actions={can('audit', 'export') && <Button variant="secondary" onClick={exportCsv} disabled={!data?.length}><Download className="h-4 w-4" /> تصدير Excel</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />

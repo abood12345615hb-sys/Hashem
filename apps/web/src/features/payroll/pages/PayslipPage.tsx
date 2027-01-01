@@ -1,7 +1,9 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Printer } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { useCompany } from '@/hooks/useLookups'
 import { fmtDate, fmtMoney } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -19,7 +21,7 @@ export default function PayslipPage() {
       const { data, error } = await supabase.from('payrolls')
         .select('*, period:payroll_periods(year,month), employee:employees(full_name,job_title,phone), branch:branches(name), method:payment_methods(name)').eq('id', id!).single()
       if (error) throw error
-      return data
+      return (await withEmployees([data]))[0]
     },
   })
   if (isLoading || !p) return <DetailSkeleton />
@@ -28,7 +30,7 @@ export default function PayslipPage() {
     <>
       <PageHeader title="كشف راتب" actions={<>
         <Link to="/payroll" className="btn border border-cream-400 bg-surface text-brand-700 no-print"><ArrowRight className="h-4 w-4" /> رجوع</Link>
-        <Button onClick={() => window.print()} className="no-print"><Printer className="h-4 w-4" /> طباعة</Button></>} />
+        <PrintButton module="payroll" className="no-print">طباعة</PrintButton></>} />
       <div id="report-print" className="card mx-auto max-w-2xl p-8">
         <div className="mb-6 flex items-center justify-between border-b-2 border-gold-500 pb-4">
           <div className="flex items-center gap-3">{company?.logo_url && <img src={company.logo_url} alt="" className="h-12 w-12 object-contain" />}<div><div className="text-xl font-bold text-brand-800">{company?.name ?? 'هاشم للطيب والعطور'}</div><div className="text-sm text-brand-400">كشف راتب شهر {periodLabel(p.period)}</div></div></div>

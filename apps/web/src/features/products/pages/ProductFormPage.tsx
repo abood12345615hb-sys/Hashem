@@ -1,3 +1,5 @@
+import { fromGrams, toGrams } from '@/hooks/useWeights'
+import { fmtNum } from '@/lib/formatters'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -53,7 +55,7 @@ export default function ProductFormPage() {
     queryFn: async () => {
       const [c, u, t] = await Promise.all([
         supabase.from('categories').select('id,name').eq('is_active', true).order('sort_order'),
-        supabase.from('units').select('id,name').eq('is_active', true).order('name'),
+        supabase.from('units').select('id,name,grams').eq('is_active', true).order('name'),
         supabase.from('tax_rates').select('id,name,rate').eq('is_active', true).order('name'),
       ])
       return { cats: c.data ?? [], units: u.data ?? [], taxes: t.data ?? [] }
@@ -92,7 +94,10 @@ export default function ProductFormPage() {
   }
 
   const sizeNow = watch('size_label')
+  const unitNow = lookups.data?.units.find((u: any) => u.id === watch('unit_id')) as { name: string; grams: number | null } | undefined
+  const grams = Number(unitNow?.grams ?? 0)
   const [retailNow, costNow, wholesaleNow] = watch(['retail_price', 'cost_price', 'wholesale_price'])
+  const minNow = watch('min_stock')
   const onSubmit = async (v: Form) => {
     const payload: Record<string, unknown> = {
       ...v, retail_price: v.retail_price ?? 0, size_label: v.size_label || null, tax_rate_id: v.tax_rate_id || null, image_url: imageUrl,
@@ -134,7 +139,7 @@ export default function ProductFormPage() {
             <Input dir="ltr" readOnly disabled placeholder="يُولَّد تلقائياً" {...register('sku')} /></Field>
           <Field label="الباركود" hint={editing ? 'باركود EAN-13 فريد لهذا المنتج' : 'يُولَّد باركود جديد تلقائياً عند الحفظ'}>
             <Input dir="ltr" readOnly disabled placeholder="يُولَّد تلقائياً" {...register('barcode')} /></Field>
-          <Field label="الوحدة *" error={errors.unit_id?.message}>
+          <Field label="الوحدة *" error={errors.unit_id?.message} hint={grams > 1 ? `1 ${unitNow!.name.trim()} = ${fmtNum(grams)} جرام — الكمية تُكتب وتُعرض بالجرام في كل الشاشات، والأسعار لكل ${unitNow!.name.trim()}` : undefined}>
             <Select {...register('unit_id')}><option value="">— اختر —</option>{L?.units.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           </Field>
           <Field label="الحجم">
@@ -158,7 +163,9 @@ export default function ProductFormPage() {
             </div>
             {!retailNow && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">بلا سعر بيع: يظهر المنتج في الفاتورة بسعر 0 ويُباع مجاناً، وتُخصم كميته من المخزون.</p>}
           </div>
-          <Field label="الحد الأدنى للمخزون" error={errors.min_stock?.message}><Input type="number" step="any" {...register('min_stock', { valueAsNumber: true })} /></Field>
+          <Field label={grams ? 'الحد الأدنى للمخزون (جرام)' : 'الحد الأدنى للمخزون'} error={errors.min_stock?.message}>
+            {grams ? <Input type="number" min={0} step={1} value={Number.isFinite(minNow) ? toGrams(minNow, grams) : ''} onChange={(e) => setValue('min_stock', fromGrams(Number(e.target.value), grams), { shouldValidate: true })} />
+              : <Input type="number" step="any" {...register('min_stock', { valueAsNumber: true })} />}</Field>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" {...register('is_active')} /> المنتج نشط</label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5 accent-brand-700" {...register('track_expiry')} /> يتطلب تاريخ انتهاء عند الشراء (تتبع الدفعات والصرف بالأقرب انتهاءً)</label>
           <div className="flex justify-end gap-2 sm:col-span-2">

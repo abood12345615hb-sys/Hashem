@@ -1,4 +1,6 @@
+import { qtyText, weightsNow } from '@/hooks/useWeights'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { sumBy } from '@/lib/formatters'
 import { fetchCosts } from '@/lib/costs'
 import { REQUEST_STATUS, SALE_STATUS, PAY_STATUS, TRANSFER_STATUS, COMMISSION_STATUS, PAYROLL_STATUS, DAMAGE_SOURCE, MOVEMENT_TYPE, statusLabel } from '@/lib/status'
@@ -40,9 +42,10 @@ const statementRows = (ev: any[], opening: number, c: ReportCtx) => {
 }
 const monthStart = (d: string) => d.slice(0, 7) + '-01'
 const ok = <T,>(r: { data: T | null; error: any }) => { if (r.error) throw r.error; return (r.data ?? []) as any[] }
+const names = (r: { data: any; error: any }) => withEmployees(ok(r))
 
 const itemsLabel = (items: any[] | null | undefined) =>
-  (items ?? []).map((i) => `${i.product?.name ?? '—'}${Number(i.qty) > 1 ? ` × ${Number(i.qty)}` : ''}`).join('، ')
+  (items ?? []).map((i) => `${i.product?.name ?? '—'}${weightsNow()[i.product_id] || Number(i.qty) > 1 ? ` × ${qtyText(weightsNow(), i.product_id, i.qty)}` : ''}`).join('، ')
 const st = (m: Record<string, [string, any]>, v: unknown) => statusLabel(m, v)
 const partyOf = (r: any) => r.customer?.name ?? r.supplier?.name ?? r.employee?.full_name ?? (r.account ? `${r.account.code} — ${r.account.name}` : '')
 
@@ -83,7 +86,7 @@ export const REPORTS: ReportDef[] = [
       { key: 'customer', header: 'العميل', value: (r) => r.customer?.name ?? 'نقدي' }, { key: 'seller', header: 'موظف البيع', value: (r) => r.seller?.full_name },
       { key: 'subtotal', header: 'الإجمالي', type: 'money' }, { key: 'discount', header: 'الخصم', type: 'money' }, { key: 'tax_amount', header: 'الضريبة', type: 'money' },
       { key: 'total', header: 'الصافي', type: 'money' }, { key: 'status', header: 'الحالة', value: (r) => st(SALE_STATUS, r.status) }],
-    fetch: async (c) => { const t = ts(c); let q = supabase.from('sales_invoices').select('*, branch:branches(name), customer:customers(name), seller:employees!sold_by(full_name)').gte('invoice_date', t.a).lte('invoice_date', t.b).neq('status', 'cancelled').order('invoice_date'); if (c.branch) q = q.eq('branch_id', c.branch); return ok(await q.limit(5000)) } },
+    fetch: async (c) => { const t = ts(c); let q = supabase.from('sales_invoices').select('*, branch:branches(name), customer:customers(name), seller:employees!sold_by(full_name)').gte('invoice_date', t.a).lte('invoice_date', t.b).neq('status', 'cancelled').order('invoice_date'); if (c.branch) q = q.eq('branch_id', c.branch); return names(await q.limit(5000)) } },
 
   { code: 'sales_expenses', title: 'المبيعات والمصروفات وصافي الصندوق', group: 'المبيعات', desc: 'لكل يوم أو شهر: المبيعات والمصروفات والمخصوم منها وصافي النقد',
     kinds: { label: 'العرض', options: [['day', 'يومي'], ['month', 'شهري']] },
@@ -98,7 +101,7 @@ export const REPORTS: ReportDef[] = [
       { key: 'branch', header: 'الفرع', value: (r) => r.branch?.name }, { key: 'customer', header: 'العميل', value: (r) => r.customer?.name ?? 'نقدي' },
       { key: 'product', header: 'اسم العطر', value: (r) => itemsLabel(r.items) }, { key: 'seller', header: 'البائع', value: (r) => r.invoice?.seller?.full_name },
       { key: 'reason', header: 'السبب' }, { key: 'refund_amount', header: 'المبلغ المسترد', type: 'money' }],
-    fetch: async (c) => { const t = ts(c); let q = supabase.from('sales_returns').select('*, invoice:sales_invoices(invoice_no, seller:employees!sold_by(full_name)), branch:branches(name), customer:customers(name), items:sales_return_items(qty, product:products(name))').gte('return_date', t.a).lte('return_date', t.b).eq('status', 'posted').order('return_date'); if (c.branch) q = q.eq('branch_id', c.branch); return ok(await q.limit(5000)) } },
+    fetch: async (c) => { const t = ts(c); let q = supabase.from('sales_returns').select('*, invoice:sales_invoices(invoice_no, sold_by, seller:employees!sold_by(full_name)), branch:branches(name), customer:customers(name), items:sales_return_items(product_id,qty, product:products(name))').gte('return_date', t.a).lte('return_date', t.b).eq('status', 'posted').order('return_date'); if (c.branch) q = q.eq('branch_id', c.branch); return names(await q.limit(5000)) } },
 
   { code: 'exchanges', title: 'تقرير الاستبدالات', group: 'المبيعات', desc: 'الاستبدالات وفروق الأسعار',
     totals: ['returned_total', 'new_total', 'difference'],
@@ -193,11 +196,11 @@ export const REPORTS: ReportDef[] = [
     cols: [{ key: 'request_no', header: 'رقم الطلب', value: (r) => r.req?.request_no }, { key: 'created_at', header: 'التاريخ', type: 'datetime', value: (r) => r.req?.created_at },
       { key: 'branch', header: 'الفرع / البوث', value: (r) => r.req?.branch?.name }, { key: 'product', header: 'المنتج', value: (r) => r.product?.name },
       { key: 'qty_requested', header: 'المطلوب', type: 'num' }, { key: 'qty_available', header: 'المتوفر عند الاعتماد', type: 'num' },
-      { key: 'qty_approved', header: 'المعتمد', type: 'num' }, { key: 'qty_rejected', header: 'المرفوض', type: 'num', value: (r) => (r.qty_approved == null ? null : Number(r.qty_requested) - Number(r.qty_approved)) },
+      { key: 'qty_approved', header: 'المعتمد', type: 'num' }, { key: 'qty_rejected', header: 'المرفوض', type: 'num', value: (r) => (r.qty_approved == null || r.qty_requested == null ? null : Number(r.qty_requested) - Number(r.qty_approved)) },
       { key: 'decision', header: 'القرار', value: (r) => ({ approved: 'مقبول', partial: 'مقبول جزئياً', rejected: 'مرفوض' } as Record<string, string>)[r.decision] ?? 'بانتظار الاعتماد' },
       { key: 'status', header: 'حالة الطلب', value: (r) => REQUEST_STATUS[r.req?.status]?.[0] ?? r.req?.status }, { key: 'note', header: 'ملاحظة' }],
     fetch: async (c) => { const t = ts(c); let q = supabase.from('stock_request_items').select('id,product_id,qty_requested,qty_approved,qty_available,decision,note, product:products(name), req:stock_requests!inner(request_no,created_at,status,branch_id,branch:branches(name))').gte('req.created_at', t.a).lte('req.created_at', t.b); if (c.branch) q = q.eq('req.branch_id', c.branch)
-      return ok(await q.limit(5000)).map((r: any) => ({ ...r, qty_rejected: r.qty_approved == null ? 0 : Number(r.qty_requested) - Number(r.qty_approved) })).sort((x: any, y: any) => String(x.req?.created_at).localeCompare(String(y.req?.created_at))) } },
+      return ok(await q.limit(5000)).map((r: any) => ({ ...r, qty_rejected: r.qty_approved == null || r.qty_requested == null ? 0 : Number(r.qty_requested) - Number(r.qty_approved) })).sort((x: any, y: any) => String(x.req?.created_at).localeCompare(String(y.req?.created_at))) } },
 
   { code: 'gifts', title: 'تقرير الهدايا', group: 'المخزون', desc: 'الهدايا المصروفة لكل فرع وبوث ومهرجان',
     totals: ['qty', 'value'], search: 'اسم المنتج',
@@ -205,7 +208,7 @@ export const REPORTS: ReportDef[] = [
     cols: [{ key: 'gift_no', header: 'الرقم' }, { key: 'issued_at', header: 'التاريخ', type: 'datetime' }, { key: 'branch', header: 'الفرع / البوث', value: (r) => r.branch?.name },
       { key: 'product', header: 'المنتج', value: (r) => r.product?.name }, { key: 'qty', header: 'العدد', type: 'num' }, { key: 'recipient_name', header: 'المستلم' },
       { key: 'recipient_phone', header: 'الجوال' }, { key: 'issuer', header: 'صرفها', value: (r) => r.issuer?.full_name }, { key: 'value', header: 'القيمة (تكلفة)', type: 'money', cost: true }],
-    fetch: async (c) => { const t = ts(c); let q = supabase.from('gift_issues').select('id,gift_no,branch_id,qty,recipient_name,recipient_phone,issued_at, branch:branches(name), product:products(name), issuer:profiles!issued_by(full_name)').gte('issued_at', t.a).lte('issued_at', t.b).order('issued_at'); if (c.branch) q = q.eq('branch_id', c.branch)
+    fetch: async (c) => { const t = ts(c); let q = supabase.from('gift_issues').select('id,gift_no,branch_id,product_id,qty,recipient_name,recipient_phone,issued_at, branch:branches(name), product:products(name), issuer:profiles!issued_by(full_name)').gte('issued_at', t.a).lte('issued_at', t.b).order('issued_at'); if (c.branch) q = q.eq('branch_id', c.branch)
       const rows = ok(await q.limit(5000)); const costs = await fetchCosts('gift_issues', rows.map((r: any) => r.id))
       return rows.map((r: any) => ({ ...r, value: costs[r.id] == null ? null : Number(r.qty) * costs[r.id] })) } },
 
@@ -334,22 +337,22 @@ export const REPORTS: ReportDef[] = [
       const t = ts(c); const kind = c.kind || 'summary'
       const NA = 'غير محدد'
       const seller = 'seller:employees!sold_by(full_name)'
-      const invQ = () => { let q = supabase.from('sales_invoices').select(`id,invoice_no,invoice_date,total,status,branch_id, branch:branches(name), customer:customers(name), ${seller}`).gte('invoice_date', t.a).lte('invoice_date', t.b).neq('status', 'cancelled').order('invoice_date'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
-      const retQ = () => { let q = supabase.from('sales_returns').select(`id,return_no,return_date,refund_amount,branch_id, branch:branches(name), invoice:sales_invoices(invoice_no, ${seller}), items:sales_return_items(qty, product:products(name))`).gte('return_date', t.a).lte('return_date', t.b).eq('status', 'posted').order('return_date'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
-      const exQ = () => { let q = supabase.from('exchanges').select(`id,exchange_no,created_at,returned_total,new_total,difference,branch_id, branch:branches(name), invoice:sales_invoices!original_invoice_id(invoice_no, ${seller})`).gte('created_at', t.a).lte('created_at', t.b).eq('status', 'posted').order('created_at'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
+      const invQ = () => { let q = supabase.from('sales_invoices').select(`id,invoice_no,invoice_date,total,status,branch_id,sold_by, branch:branches(name), customer:customers(name), ${seller}`).gte('invoice_date', t.a).lte('invoice_date', t.b).neq('status', 'cancelled').order('invoice_date'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
+      const retQ = () => { let q = supabase.from('sales_returns').select(`id,return_no,return_date,refund_amount,branch_id, branch:branches(name), invoice:sales_invoices(invoice_no, sold_by, ${seller}), items:sales_return_items(product_id,qty, product:products(name))`).gte('return_date', t.a).lte('return_date', t.b).eq('status', 'posted').order('return_date'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
+      const exQ = () => { let q = supabase.from('exchanges').select(`id,exchange_no,created_at,returned_total,new_total,difference,branch_id, branch:branches(name), invoice:sales_invoices!original_invoice_id(invoice_no, sold_by, ${seller})`).gte('created_at', t.a).lte('created_at', t.b).eq('status', 'posted').order('created_at'); if (c.branch) q = q.eq('branch_id', c.branch); return q.limit(5000) }
       const sellerOf = (r: any) => r.seller?.full_name ?? r.invoice?.seller?.full_name ?? NA
 
-      if (kind === 'sales') return ok(await invQ()).map((r: any) => ({ doc_no: r.invoice_no, date: r.invoice_date, employee: sellerOf(r), branch: r.branch?.name, customer: r.customer?.name ?? 'نقدي', amount: Number(r.total), status: st(SALE_STATUS, r.status) }))
-      if (kind === 'returns') return ok(await retQ()).map((r: any) => ({ doc_no: r.return_no, date: r.return_date, employee: sellerOf(r), branch: r.branch?.name, ref_no: r.invoice?.invoice_no, items: itemsLabel(r.items), amount: Number(r.refund_amount) }))
-      if (kind === 'exchanges') return ok(await exQ()).map((r: any) => ({ doc_no: r.exchange_no, date: r.created_at, employee: sellerOf(r), branch: r.branch?.name, ref_no: r.invoice?.invoice_no, returned_total: Number(r.returned_total), new_total: Number(r.new_total), difference: Number(r.difference) }))
+      if (kind === 'sales') return (await names(await invQ())).map((r: any) => ({ doc_no: r.invoice_no, date: r.invoice_date, employee: sellerOf(r), branch: r.branch?.name, customer: r.customer?.name ?? 'نقدي', amount: Number(r.total), status: st(SALE_STATUS, r.status) }))
+      if (kind === 'returns') return (await names(await retQ())).map((r: any) => ({ doc_no: r.return_no, date: r.return_date, employee: sellerOf(r), branch: r.branch?.name, ref_no: r.invoice?.invoice_no, items: itemsLabel(r.items), amount: Number(r.refund_amount) }))
+      if (kind === 'exchanges') return (await names(await exQ())).map((r: any) => ({ doc_no: r.exchange_no, date: r.created_at, employee: sellerOf(r), branch: r.branch?.name, ref_no: r.invoice?.invoice_no, returned_total: Number(r.returned_total), new_total: Number(r.new_total), difference: Number(r.difference) }))
 
       // ملخص: لكل موظف وفرع — البيع والمرتجع والاستبدال مستقلة
-      const [inv, ret, ex] = await Promise.all([invQ(), retQ(), exQ()])
+      const [inv, ret, ex] = await Promise.all([invQ().then(names), retQ().then(names), exQ().then(names)])
       const m = new Map<string, any>()
       const row = (r: any) => { const k = `${sellerOf(r)}|${r.branch_id}`; if (!m.has(k)) m.set(k, { employee: sellerOf(r), branch: r.branch?.name ?? '—', invoices: 0, total: 0, returns_count: 0, returns_total: 0, exchanges_count: 0, exchanges_diff: 0 }); return m.get(k) }
-      ok(inv).forEach((r: any) => { const a = row(r); a.invoices += 1; a.total += Number(r.total) })
-      ok(ret).forEach((r: any) => { const a = row(r); a.returns_count += 1; a.returns_total += Number(r.refund_amount) })
-      ok(ex).forEach((r: any) => { const a = row(r); a.exchanges_count += 1; a.exchanges_diff += Number(r.difference) })
+      inv.forEach((r: any) => { const a = row(r); a.invoices += 1; a.total += Number(r.total) })
+      ret.forEach((r: any) => { const a = row(r); a.returns_count += 1; a.returns_total += Number(r.refund_amount) })
+      ex.forEach((r: any) => { const a = row(r); a.exchanges_count += 1; a.exchanges_diff += Number(r.difference) })
       return [...m.values()].sort((x, y) => y.total - x.total)
     } },
 
@@ -361,7 +364,7 @@ export const REPORTS: ReportDef[] = [
     fetch: async (c) => {
       let q = supabase.from('commissions').select('*, period:payroll_periods(year,month), employee:employees(full_name), branch:branches(name)'); if (c.branch) q = q.eq('branch_id', c.branch)
       const f = c.from.slice(0, 7), t = c.to.slice(0, 7)
-      return ok(await q).filter((r: any) => { const k = `${r.period.year}-${String(r.period.month).padStart(2, '0')}`; return k >= f && k <= t })
+      return (await names(await q)).filter((r: any) => { const k = `${r.period.year}-${String(r.period.month).padStart(2, '0')}`; return k >= f && k <= t })
     } },
 
   { code: 'payroll', title: 'تقرير الرواتب', group: 'الموظفون', desc: 'كشوف الرواتب حسب الفترات',
@@ -373,7 +376,7 @@ export const REPORTS: ReportDef[] = [
     fetch: async (c) => {
       let q = supabase.from('payrolls').select('*, period:payroll_periods(year,month), employee:employees(full_name), branch:branches(name)'); if (c.branch) q = q.eq('branch_id', c.branch)
       const f = c.from.slice(0, 7), t = c.to.slice(0, 7)
-      return ok(await q).filter((r: any) => { const k = `${r.period.year}-${String(r.period.month).padStart(2, '0')}`; return k >= f && k <= t })
+      return (await names(await q)).filter((r: any) => { const k = `${r.period.year}-${String(r.period.month).padStart(2, '0')}`; return k >= f && k <= t })
     } },
 
   // ───────────── المالية (تصحيح 08) ─────────────
@@ -386,7 +389,7 @@ export const REPORTS: ReportDef[] = [
       { key: 'method', header: 'طريقة الدفع', value: (r) => r.method?.name }, { key: 'branch', header: 'الفرع', value: (r) => r.branch?.name },
       { key: 'receipt', header: 'مقبوض', type: 'money' }, { key: 'payment', header: 'مصروف', type: 'money' }, { key: 'description', header: 'البيان' }],
     fetch: async (c) => { let q = supabase.from('vouchers').select('*, branch:branches(name), method:payment_methods(name), customer:customers(name), supplier:suppliers(name), employee:employees(full_name), account:accounts!counter_account_id(code,name)').eq('status', 'posted').gte('voucher_date', c.from).lte('voucher_date', c.to).order('voucher_date'); if (c.branch) q = q.eq('branch_id', c.branch)
-      return ok(await q.limit(5000)).map((r: any) => ({ ...r, receipt: r.voucher_type === 'receipt' ? Number(r.amount) : 0, payment: r.voucher_type === 'payment' ? Number(r.amount) : 0 })) } },
+      return (await names(await q.limit(5000))).map((r: any) => ({ ...r, receipt: r.voucher_type === 'receipt' ? Number(r.amount) : 0, payment: r.voucher_type === 'payment' ? Number(r.amount) : 0 })) } },
 
   { code: 'cheques', title: 'تقرير الشيكات', group: 'المالية', desc: 'الشيكات الواردة والصادرة حسب تاريخ الاستحقاق',
     totals: ['amount'], search: 'رقم الشيك',

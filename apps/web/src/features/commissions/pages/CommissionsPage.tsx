@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calculator } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -33,7 +34,7 @@ export default function CommissionsPage() {
     queryFn: async () => {
       const { data, error } = await supabase.from('commissions').select('*, employee:employees(full_name), branch:branches(name)').eq('period_id', periodId).order('amount', { ascending: false })
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
 

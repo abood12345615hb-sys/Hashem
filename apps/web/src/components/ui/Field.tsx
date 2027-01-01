@@ -16,7 +16,7 @@ export function Field({ label, error, hint, children, className }: {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...p }, ref) => p.type === 'date'
+  ({ className, ...p }, ref) => p.type === 'date' || p.type === 'month' || p.type === 'time'
     ? <DateInput ref={ref} className={className} {...p} />
     : <input ref={ref} className={clsx('input', className)} {...p} />,
 )

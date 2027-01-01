@@ -1,6 +1,6 @@
 // صفحات CRUD مبنية على CrudPage (إعداد فقط بدون تكرار كود)
 import { CrudPage } from '@/components/shared/CrudPage'
-import { fmtMoney } from '@/lib/formatters'
+import { fmtMoney, fmtNum } from '@/lib/formatters'
 import { Badge } from '@/components/ui/Badge'
 
 const active = { name: 'is_active', label: 'نشط', type: 'checkbox' as const }
@@ -40,8 +40,8 @@ export function PaymentMethodsPage() {
 
 export function UnitsPage() {
   return <CrudPage title="وحدات المنتجات" table="units" module="settings"
-    columns={[{ key: 'name', label: 'الوحدة' }, { key: 'abbreviation', label: 'الاختصار' }, { key: 'is_active', label: 'الحالة' }]}
-    fields={[{ name: 'name', label: 'الاسم', required: true }, { name: 'abbreviation', label: 'الاختصار' }, active]} />
+    columns={[{ key: 'name', label: 'الوحدة' }, { key: 'abbreviation', label: 'الاختصار' }, { key: 'grams', label: 'الوزن بالجرام', render: (r) => (r.grams ? `${fmtNum(r.grams)} جرام` : '—') }, { key: 'is_active', label: 'الحالة' }]}
+    fields={[{ name: 'name', label: 'الاسم', required: true }, { name: 'abbreviation', label: 'الاختصار' }, { name: 'grams', label: 'كم جراماً فيها؟ لوحدات الوزن فقط (كيلو = 1000)', type: 'number' }, active]} />
 }
 
 export function TaxesPage() {

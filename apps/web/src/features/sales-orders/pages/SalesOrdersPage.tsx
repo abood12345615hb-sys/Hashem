@@ -1,9 +1,11 @@
+import { PrintButton } from '@/components/shared/PrintButton'
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useRun } from '@/hooks/useRun'
 import { useTaxInclusive } from '@/hooks/useTaxMode'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Check, Pencil, Plus, Printer, Send, ShoppingCart, Trash2, X } from 'lucide-react'
+import { Ban, Check, Pencil, Plus, Send, ShoppingCart, Trash2, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
@@ -155,7 +157,7 @@ export default function SalesOrdersPage() {
               {lines.map((l, i) => (
                 <tr key={l.product_id}>
                   <td className="p-2 font-semibold">{l.name}{l.tax_rate > 0 && <span className="text-[11px] text-brand-300"> {incl ? 'شامل' : '+'}{l.tax_rate}%</span>}</td>
-                  <td className="p-2"><Input type="number" min={0} step="any" className="!w-20" value={l.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} /></td>
+                  <td className="p-2"><QtyInput id={l.product_id} className="!w-20" value={l.qty} onValue={(qty) => upd(i, { qty })} /></td>
                   <td className="p-2"><Input type="number" min={0} step="any" className="!w-24" value={l.unit_price} onChange={(e) => upd(i, { unit_price: Number(e.target.value) })} /></td>
                   <td className="p-2"><Input type="number" min={0} step="any" className="!w-20" value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
                   <td className="p-2">{fmtMoney(l.qty * l.unit_price - l.discount, false)}</td>
@@ -188,7 +190,7 @@ export default function SalesOrdersPage() {
             <Button variant="gold" onClick={() => toOrder(view)}>تحويل لأمر بيع</Button>}
           {['draft', 'sent', 'accepted'].includes(view.status) && can('pos', 'create') && <Button onClick={() => toPos(view)}><ShoppingCart className="h-4 w-4" /> بيع في نقطة البيع</Button>}
           {['draft', 'sent', 'accepted'].includes(view.status) && can('sales_orders', 'cancel') && <Button variant="danger" onClick={() => setStatus(view, 'cancelled', `إلغاء ${view.order_no}؟`)}><Ban className="h-4 w-4" /></Button>}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="sales_orders" />
         </>}>
         {view && (
           <div id="report-print" className="space-y-3 text-sm">
@@ -205,7 +207,7 @@ export default function SalesOrdersPage() {
               {view.delivery_date && <div><span className="text-brand-400">التسليم: </span>{fmtDate(view.delivery_date)}</div>}
             </div>
             <table className="w-full text-xs"><thead className="bg-cream-100"><tr><th className="p-2 text-start">المنتج</th><th className="p-2 text-start">الكمية</th><th className="p-2 text-start">السعر</th><th className="p-2 text-start">الخصم</th><th className="p-2 text-start">الإجمالي</th></tr></thead>
-              <tbody>{(view.items ?? []).map((i: any) => <tr key={i.id} className="border-t border-cream-200"><td className="p-2">{i.product?.name}</td><td className="p-2">{Number(i.qty)}</td><td className="p-2">{fmtMoney(i.unit_price, false)}</td><td className="p-2">{fmtMoney(i.discount, false)}</td><td className="p-2">{fmtMoney(i.line_total, false)}</td></tr>)}</tbody></table>
+              <tbody>{(view.items ?? []).map((i: any) => <tr key={i.id} className="border-t border-cream-200"><td className="p-2">{i.product?.name}</td><td className="p-2"><Qty id={i.product_id} v={i.qty} /></td><td className="p-2">{fmtMoney(i.unit_price, false)}</td><td className="p-2">{fmtMoney(i.discount, false)}</td><td className="p-2">{fmtMoney(i.line_total, false)}</td></tr>)}</tbody></table>
             <div className="ms-auto max-w-xs space-y-1">
               <div className="flex justify-between"><span>المجموع قبل الضريبة</span><span>{fmtMoney(view.subtotal)}</span></div>
               <div className="flex justify-between"><span>الخصم</span><span>{fmtMoney(view.discount)}</span></div>

@@ -1,6 +1,7 @@
-import { NavLink } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
-import { X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { NAV } from './nav.config'
 import { usePermission } from '@/hooks/usePermission'
 import { useCompany } from '@/hooks/useLookups'
@@ -8,10 +9,21 @@ import { useAuth } from '@/store/auth.store'
 import { CompanyMark } from '@/components/shared/CompanyMark'
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { can, seesAllBranches, role } = usePermission()
+  const { can, seesAllBranches } = usePermission()
   const { data: company } = useCompany()
   const profile = useAuth((s) => s.profile)
   const initial = (profile?.full_name ?? 'م').trim().charAt(0)
+  const { pathname } = useLocation()
+  const groups = useMemo(() => NAV.map((g) => ({ ...g, items: g.items.filter((i) =>
+    (i.module === '*' || can(i.module, i.action ?? 'view') || (!!i.orModule && can(i.orModule))) && (!i.scope || seesAllBranches)) })).filter((g) => g.items.length), [can, seesAllBranches])
+  // قسم الصفحة الحالية يُفتح تلقائياً (الأطول تطابقاً: /accounting/cash-flow قبل /accounting)
+  const current = useMemo(() => {
+    let best = '', len = -1
+    for (const g of groups) for (const i of g.items) if ((i.to === '/' ? pathname === '/' : pathname === i.to || pathname.startsWith(`${i.to}/`)) && i.to.length > len) { best = g.title; len = i.to.length }
+    return best
+  }, [groups, pathname])
+  const [open1, setOpen1] = useState(current)
+  useEffect(() => { if (current) setOpen1(current) }, [current])
 
   return (
     <>
@@ -33,23 +45,35 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           <button className="ms-2 rounded-lg p-1 lg:hidden" onClick={onClose} aria-label="إغلاق"><X className="h-5 w-5" /></button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {NAV.map((g) => {
-            const items = g.items.filter((i) => (i.module === '*' || can(i.module, 'view')) && (!i.scope || seesAllBranches) && (!i.roles || i.roles.includes(role)))
-            if (!items.length) return null
+        {/* الأقسام: الاسم أبيض، وعند فتح القسم ذهبي وتظهر واجهاته بالأبيض. لا يظهر إلا ما يسمح به الدور والصلاحيات */}
+        <nav aria-label="القائمة الرئيسية" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+          {groups.map((g) => {
+            const on = open1 === g.title
             return (
               <div key={g.title}>
-                <div className="mb-1.5 flex items-center gap-2 px-3 text-[11px] font-semibold text-gold-500/90"><span className="h-1 w-1 rotate-45 bg-gold-500/80" />{g.title}</div>
-                {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/'} onClick={onClose}
-                    className={({ isActive }) => clsx('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] transition',
-                      isActive ? 'bg-gradient-to-l from-gold-500/20 to-gold-500/5 font-semibold text-gold-200 shadow-[inset_0_0_0_1px_rgba(201,162,75,.22)]' : 'text-cream-300/90 hover:bg-white/5 hover:text-cream-50')}>
-                    {({ isActive }) => (<>
-                      {isActive && <span className="absolute inset-y-1.5 end-0 w-1 rounded-full bg-gradient-to-b from-gold-300 to-gold-600" />}
-                      <i.icon className={clsx('h-[18px] w-[18px] shrink-0', isActive ? 'text-gold-300' : 'text-cream-400/70 group-hover:text-gold-300')} /> {seesAllBranches ? i.label : i.branchLabel ?? i.label}
-                    </>)}
-                  </NavLink>
-                ))}
+                <button type="button" aria-expanded={on} onClick={() => setOpen1(on ? '' : g.title)}
+                  className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] font-bold transition-colors', on ? 'bg-white/5 text-gold-300' : 'text-white hover:bg-white/5')}>
+                  <g.icon className={clsx('h-5 w-5 shrink-0', on ? 'text-gold-300' : 'text-white/80')} />
+                  <span className="flex-1 truncate text-start">{g.title}</span>
+                  <ChevronDown className={clsx('h-4 w-4 shrink-0 transition-transform duration-200', on ? 'rotate-180 text-gold-300' : 'text-white/60')} />
+                </button>
+                <div {...(on ? {} : { inert: '' })} className={clsx('grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none', on ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+                  <div className="overflow-hidden">
+                    <div className="my-1 ms-5 space-y-0.5 border-s border-gold-500/25 ps-2">
+                      {g.items.map((i) => (
+                        <NavLink key={i.to} to={i.to} end={i.to === '/'} onClick={onClose}
+                          className={({ isActive }) => clsx('group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] text-white transition-colors',
+                            isActive ? 'bg-gradient-to-l from-gold-500/25 to-gold-500/10 font-bold shadow-[inset_0_0_0_1px_rgba(201,162,75,.3)]' : 'hover:bg-white/5')}>
+                          {({ isActive }) => (<>
+                            {isActive && <span className="absolute inset-y-1.5 end-0 w-1 rounded-full bg-gradient-to-b from-gold-300 to-gold-600" />}
+                            <i.icon className={clsx('h-[18px] w-[18px] shrink-0', isActive ? 'text-gold-300' : 'text-white/70 group-hover:text-gold-300')} />
+                            <span className="min-w-0">{seesAllBranches ? i.label : i.branchLabel ?? i.label}</span>
+                          </>)}
+                        </NavLink>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             )
           })}

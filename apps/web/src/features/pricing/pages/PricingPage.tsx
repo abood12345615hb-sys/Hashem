@@ -1,3 +1,5 @@
+import { Qty } from '@/components/shared/Qty'
+import { qtyText, useWeights } from '@/hooks/useWeights'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -160,7 +162,7 @@ export default function PricingPage() {
                 <div className="mt-0.5 text-xs text-brand-300" dir="ltr" style={{ textAlign: 'right' }}>{g.product.barcode ?? g.product.sku}</div>
               </div>
               <div className="hidden text-end sm:block"><div className="text-[11px] text-brand-300">نطاق سعر الشراء</div><b className="text-sm tabular-nums text-brand-800">{g.multi ? `${fmtMoney(g.min, false)} ← ${fmtMoney(g.max, false)}` : fmtMoney(g.max)}</b></div>
-              <div className="text-end"><div className="text-[11px] text-brand-300">الكمية · متوسط التكلفة</div><b className="text-sm tabular-nums text-brand-800">{fmtNum(g.qty)} · {fmtMoney(g.avgCost, false)}</b></div>
+              <div className="text-end"><div className="text-[11px] text-brand-300">الكمية · متوسط التكلفة</div><b className="text-sm tabular-nums text-brand-800"><Qty id={g.product_id} v={g.qty} /> · {fmtMoney(g.avgCost, false)}</b></div>
               <ChevronDown className={clsx('no-print h-5 w-5 shrink-0 text-brand-300 transition-transform', isOpen(g) && 'rotate-180')} />
             </button>
 
@@ -181,8 +183,8 @@ export default function PricingPage() {
                             {next && <Badge tone="green">تُباع أولاً</Badge>}{l.is_legacy && <Badge tone="gray">رصيد سابق</Badge>}{l.qty_on_hand <= 0 && <Badge tone="gray">فارغة</Badge>}</div></td>
                           <td className="px-4 font-bold tabular-nums text-brand-900">{fmtMoney(l.purchase_price)}</td>
                           <td className="px-4 tabular-nums text-brand-500">{fmtMoney(l.unit_cost)}</td>
-                          <td className="px-4 font-bold tabular-nums">{fmtNum(l.qty_on_hand)}</td>
-                          <td className="px-4 tabular-nums text-brand-400">{l.qty_reserved ? fmtNum(l.qty_reserved) : '—'}</td>
+                          <td className="px-4 font-bold tabular-nums"><Qty id={g.product_id} v={l.qty_on_hand} /></td>
+                          <td className="px-4 tabular-nums text-brand-400">{l.qty_reserved ? <Qty id={g.product_id} v={l.qty_reserved} /> : '—'}</td>
                           <td className="px-4 tabular-nums">{fmtMoney(l.qty_on_hand * l.unit_cost)}</td>
                           <td className="px-4"><b className="tabular-nums">{fmtMoney(sell)}</b>{l.retail_price == null && <span className="ms-1 text-[10px] text-brand-300">(افتراضي)</span>}</td>
                           {canSeeProfit && <td className="px-4"><span className={clsx('font-bold tabular-nums', margin < 15 ? 'text-red-600' : margin < 30 ? 'text-amber-600' : 'text-emerald-700')}>{margin.toFixed(1)}%</span></td>}
@@ -210,6 +212,7 @@ export default function PricingPage() {
 
 /** تسعير دفعة: سعر البيع والجملة الخاصان بها (الفراغ = سعر المنتج الافتراضي) */
 function EditLotModal({ lot, onClose, onSaved }: { lot: Lot; onClose: () => void; onSaved: () => void }) {
+  const weights = useWeights()
   const [retail, setRetail] = useState(lot.retail_price == null ? '' : String(lot.retail_price))
   const [wholesale, setWholesale] = useState(lot.wholesale_price == null ? '' : String(lot.wholesale_price))
   const [note, setNote] = useState(lot.note ?? '')
@@ -235,7 +238,7 @@ function EditLotModal({ lot, onClose, onSaved }: { lot: Lot; onClose: () => void
     <Modal open onClose={onClose} title={`تسعير: ${lot.product.name}`} size="sm"
       footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button variant="gold" loading={busy} onClick={save}>حفظ</Button></>}>
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
-        {[['سعر الشراء', fmtMoney(lot.purchase_price)], ['التكلفة الفعلية', fmtMoney(lot.unit_cost)], ['الكمية', fmtNum(lot.qty_on_hand)]].map(([l, v]) => (
+        {[['سعر الشراء', fmtMoney(lot.purchase_price)], ['التكلفة الفعلية', fmtMoney(lot.unit_cost)], ['الكمية', qtyText(weights, lot.product_id, lot.qty_on_hand)]].map(([l, v]) => (
           <div key={l} className="rounded-xl bg-cream-100 p-2.5"><div className="text-[11px] text-brand-300">{l}</div><div className="text-sm font-bold text-brand-800">{v}</div></div>))}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -266,7 +269,7 @@ function HistoryModal({ lot, onClose }: { lot: Lot; onClose: () => void }) {
           {data.map((m) => (
             <li key={m.id} className="flex items-center justify-between py-2.5 text-sm">
               <div><div className="font-semibold text-brand-800">{MOVE[m.movement?.movement_type] ?? m.movement?.movement_type ?? 'حركة'}</div><div className="text-xs text-brand-300">{fmtDateTime(m.created_at)}{m.movement?.note ? ` · ${m.movement.note}` : ''}</div></div>
-              <b className={clsx('tabular-nums', Number(m.qty_delta) >= 0 ? 'text-emerald-700' : 'text-red-600')} dir="ltr">{Number(m.qty_delta) >= 0 ? '+' : ''}{fmtNum(m.qty_delta)}</b>
+              <b className={clsx('tabular-nums', Number(m.qty_delta) >= 0 ? 'text-emerald-700' : 'text-red-600')} dir="ltr">{Number(m.qty_delta) >= 0 ? '+' : ''}<Qty id={lot.product_id} v={m.qty_delta} /></b>
             </li>
           ))}
         </ul>

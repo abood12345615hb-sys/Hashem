@@ -6,6 +6,7 @@ import { clearOfflineCache } from '@/lib/offline'
 import { Toaster } from '@/components/ui/Toaster'
 import { ConfirmHost } from '@/components/ui/ConfirmHost'
 import { InstallBanner, IosInstallHelp } from '@/components/shared/InstallApp'
+import { IdleLogout } from '@/components/shared/IdleLogout'
 import { BrandingEffects } from '@/components/shared/BrandingEffects'
 
 const queryClient = new QueryClient({
@@ -27,6 +28,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       {children}
+      <IdleLogout />
       <BrandingEffects />
       <Toaster />
       <ConfirmHost />

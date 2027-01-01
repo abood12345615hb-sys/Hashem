@@ -1,3 +1,4 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
@@ -5,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDate, fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtDate, fmtMoney } from '@/lib/formatters'
 import { DOC_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable, type Column } from '@/components/data/DataTable'
@@ -67,8 +68,8 @@ export default function PurchaseReturnsPage() {
           <div className="text-sm text-brand-400">المورد: <b className="text-brand-800">{inv.supplier?.name}</b></div>
           {inv.items.map((i: any) => (
             <div key={i.product_id} className="grid grid-cols-[1fr_110px] items-center gap-2 rounded-xl border border-cream-300 p-2.5 text-sm">
-              <div>{i.product?.name}<div className="text-xs text-brand-300">المشترى: {fmtNum(i.qty)}</div></div>
-              <Input type="number" min={0} max={Number(i.qty)} step="any" placeholder="الكمية" value={qty[i.product_id] || ''} onChange={(e) => setQty({ ...qty, [i.product_id]: Math.min(Number(e.target.value), Number(i.qty)) })} />
+              <div>{i.product?.name}<div className="text-xs text-brand-300">المشترى: <Qty id={i.product_id} v={i.qty} /></div></div>
+              <QtyInput id={i.product_id} max={Number(i.qty)} placeholder="الكمية" value={qty[i.product_id] || ''} onValue={(v) => setQty({ ...qty, [i.product_id]: v })} />
             </div>))}
           <Field label="سبب الإرجاع"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         </div>)}

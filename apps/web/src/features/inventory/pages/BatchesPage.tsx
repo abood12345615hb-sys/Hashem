@@ -1,9 +1,11 @@
+import { qtySum, useWeights } from '@/hooks/useWeights'
+import { Qty } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDate, fmtNum } from '@/lib/formatters'
+import { fmtDate } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
 import { StatCard } from '@/components/shared/StatCard'
@@ -13,6 +15,7 @@ import { Input, Select } from '@/components/ui/Field'
 
 /** الدفعات وتواريخ الانتهاء: الصرف يتم تلقائياً من الأقرب انتهاءً (FEFO)، والمنتهي/القريب يظهر هنا */
 export default function BatchesPage() {
+  const weights = useWeights()
   const { seesAllBranches } = usePermission()
   const [branch, setBranch] = useState('')
   const [within, setWithin] = useState('90')
@@ -33,6 +36,7 @@ export default function BatchesPage() {
   const expired = rows.filter((r: any) => r.days_to_expiry != null && r.days_to_expiry < 0)
   const soon = rows.filter((r: any) => r.days_to_expiry != null && r.days_to_expiry >= 0 && r.days_to_expiry <= 30)
 
+  const batchQty = (l: any[]) => `الكمية ${qtySum(weights, l.map((r) => ({ product_id: r.product_id, qty: r.qty_remaining })))}`
   const tone = (d: number | null) => (d == null ? 'gray' : d < 0 ? 'red' : d <= 30 ? 'amber' : d <= 90 ? 'blue' : 'green')
   const cols: Column<any>[] = [
     { key: 'product_name', header: 'المنتج', render: (r) => <b>{r.product_name}</b> },
@@ -40,7 +44,7 @@ export default function BatchesPage() {
     { key: 'branch_name', header: 'الموقع' },
     { key: 'expiry_date', header: 'تاريخ الانتهاء', render: (r) => fmtDate(r.expiry_date) },
     { key: 'days', header: 'المتبقي', render: (r) => <Badge tone={tone(r.days_to_expiry) as any}>{r.days_to_expiry == null ? 'بلا تاريخ' : r.days_to_expiry < 0 ? `منتهٍ منذ ${-r.days_to_expiry} يوم` : `${r.days_to_expiry} يوم`}</Badge> },
-    { key: 'qty_remaining', header: 'الكمية', render: (r) => <b>{fmtNum(r.qty_remaining)}</b> },
+    { key: 'qty_remaining', header: 'الكمية', render: (r) => <b><Qty id={r.product_id} v={r.qty_remaining} /></b> },
     { key: 'received_at', header: 'تاريخ الاستلام', render: (r) => fmtDate(r.received_at) },
   ]
 
@@ -56,8 +60,8 @@ export default function BatchesPage() {
           {seesAllBranches && <BranchSelect includeAll value={branch} onChange={setBranch} className="w-44" />}
         </>} />
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="دفعات منتهية" value={String(expired.length)} sub={`${fmtNum(expired.reduce((s: number, r: any) => s + Number(r.qty_remaining), 0))} حبة`} tone="red" />
-        <StatCard label="تنتهي خلال 30 يوماً" value={String(soon.length)} sub={`${fmtNum(soon.reduce((s: number, r: any) => s + Number(r.qty_remaining), 0))} حبة`} tone="gold" />
+        <StatCard label="دفعات منتهية" value={String(expired.length)} sub={batchQty(expired)} tone="red" />
+        <StatCard label="تنتهي خلال 30 يوماً" value={String(soon.length)} sub={batchQty(soon)} tone="gold" />
       </div>
       <DataTable columns={cols} rows={rows} loading={isLoading} empty="لا توجد دفعات ضمن هذا النطاق" />
     </>

@@ -1,3 +1,4 @@
+import { Qty } from '@/components/shared/Qty'
 import { useDateRange, withinDays } from '@/hooks/useDateRange'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -7,7 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useUserNames } from '@/hooks/useLookups'
-import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtDateTime, fmtMoney } from '@/lib/formatters'
 import { DOC_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
@@ -30,7 +31,7 @@ export default function ReturnsListPage() {
     queryKey: ['returns', from, to, branch],
     queryFn: async () => {
       let q = withinDays(supabase.from('sales_returns')
-        .select('*, invoice:sales_invoices(invoice_no), branch:branches(name), customer:customers(name), method:payment_methods(name), items:sales_return_items(qty,condition,reason,refund_amount,product:products(name))')
+        .select('*, invoice:sales_invoices(invoice_no), branch:branches(name), customer:customers(name), method:payment_methods(name), items:sales_return_items(product_id,qty,condition,reason,refund_amount,product:products(name))')
         .order('return_date', { ascending: false }).limit(300), 'return_date', from, to)
       if (branch) q = q.eq('branch_id', branch)
       const { data, error } = await q
@@ -84,7 +85,7 @@ export default function ReturnsListPage() {
           <div className="mt-2 divide-y divide-cream-200">
             {r.items.map((i: any, k: number) => (
               <div key={k} className="flex items-center justify-between py-2 text-sm">
-                <span>{i.product?.name} × {fmtNum(i.qty)} {i.reason && <span className="text-xs text-brand-300">· {i.reason}</span>}</span>
+                <span>{i.product?.name} × <Qty id={i.product_id} v={i.qty} /> {i.reason && <span className="text-xs text-brand-300">· {i.reason}</span>}</span>
                 <span className="flex items-center gap-3"><Badge tone={i.condition === 'resalable' ? 'green' : 'red'}>{i.condition === 'resalable' ? 'عاد للمخزون' : 'تالف'}</Badge><b>{fmtMoney(i.refund_amount)}</b></span>
               </div>
             ))}

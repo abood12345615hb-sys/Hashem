@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import { Lock, Check, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
@@ -8,6 +8,7 @@ import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
+import { hintFor, lockedFor } from '../matrix'
 
 type Eff = 'grant' | 'deny'
 
@@ -15,9 +16,9 @@ type Eff = 'grant' | 'deny'
  * صلاحيات مستخدم بعينه: كل خانة = صلاحية الدور + استثناء المستخدم.
  * الضغط يبدّل: موروثة ← (منع إن كانت من الدور | منح إن لم تكن) ← موروثة
  */
-export function UserPermissionsModal({ user, roleName, rolePerms, perms, modules, actions, onClose }: {
+export function UserPermissionsModal({ user, role, rolePerms, perms, modules, actions, onClose }: {
   user: { id: string; full_name: string; branch?: { name: string } | null }
-  roleName: string
+  role: { code: string; name: string; all_branches?: boolean }
   rolePerms: Set<string>
   perms: { id: string; module: string; action: string }[]
   modules: Record<string, string>
@@ -67,7 +68,7 @@ export function UserPermissionsModal({ user, roleName, rolePerms, perms, modules
     const { error } = await supabase.rpc('fn_set_user_permissions', { p_user: user.id, p_items: changes })
     setBusy(false)
     if (error) return toast.error(errMsg(error))
-    toast.success('تم حفظ صلاحيات المستخدم — تسري فوراً في الخادم، والقوائم بعد إعادة دخوله')
+    toast.success('تم حفظ صلاحيات المستخدم — تسري في الخادم فوراً، وتتحدث قوائمه خلال دقيقتين')
     qc.invalidateQueries({ queryKey: ['user-permissions', user.id] }); qc.invalidateQueries({ queryKey: ['user-permission-counts'] })
     onClose()
   }
@@ -84,7 +85,7 @@ export function UserPermissionsModal({ user, roleName, rolePerms, perms, modules
         {!self && <Button loading={busy} disabled={!changes.length} onClick={save}>حفظ</Button>}
       </>}>
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
-        <span className="rounded-lg bg-cream-100 px-2 py-1">الدور: <b>{roleName}</b>{user.branch?.name && <> · الفرع: <b>{user.branch.name}</b></>}</span>
+        <span className="rounded-lg bg-cream-100 px-2 py-1">الدور: <b>{role.name}</b>{user.branch?.name && <> · الفرع: <b>{user.branch.name}</b></>}</span>
         <span className="flex items-center gap-1"><span className="flex h-5 w-5 items-center justify-center rounded bg-brand-100 text-brand-700"><Check className="h-3 w-3" /></span> من الدور</span>
         <span className="flex items-center gap-1"><span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-500 text-white"><Plus className="h-3 w-3" /></span> ممنوحة له خاصة ({grants})</span>
         <span className="flex items-center gap-1"><span className="flex h-5 w-5 items-center justify-center rounded bg-red-500 text-white"><X className="h-3 w-3" /></span> ممنوعة عنه رغم الدور ({denies})</span>
@@ -104,11 +105,13 @@ export function UserPermissionsModal({ user, roleName, rolePerms, perms, modules
                 {actions.map(([a]) => {
                   const id = idOf.get(`${m}:${a}`)
                   if (!id) return <td key={a} className="text-center text-brand-200">—</td>
+                  const lock = lockedFor(role, m, a)
+                  if (lock) return <td key={a} className="text-center" title={lock}><Lock className="mx-auto h-4 w-4 text-brand-200" aria-label={lock} /></td>
                   const inRole = rolePerms.has(id), o = over.get(id), effective = o === 'grant' || (inRole && o !== 'deny')
                   return (
                     <td key={a} className="px-2 py-1.5 text-center">
                       <button type="button" disabled={self} onClick={() => cycle(id, inRole, m, a)}
-                        title={o === 'grant' ? 'ممنوحة خاصة' : o === 'deny' ? 'ممنوعة رغم الدور' : inRole ? 'من الدور' : 'غير مسموحة'}
+                        title={`${hintFor(m, a) ? `${hintFor(m, a)} — ` : ''}${o === 'grant' ? 'ممنوحة خاصة' : o === 'deny' ? 'ممنوعة رغم الدور' : inRole ? 'من الدور' : 'غير مسموحة'}`}
                         className={clsx('mx-auto flex h-7 w-7 items-center justify-center rounded-lg border transition',
                           o === 'grant' ? 'border-emerald-600 bg-emerald-500 text-white' : o === 'deny' ? 'border-red-600 bg-red-500 text-white'
                             : inRole ? 'border-brand-200 bg-brand-100 text-brand-700' : 'border-cream-300 bg-surface text-cream-300 hover:border-brand-300',

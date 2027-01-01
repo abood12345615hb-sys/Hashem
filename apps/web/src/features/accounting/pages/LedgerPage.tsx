@@ -1,5 +1,5 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
 import { fmtDate, fmtMoney, toISODate } from '@/lib/formatters'
@@ -36,7 +36,7 @@ export default function LedgerPage() {
         actions={<>
           <AccountSelect className="w-72" value={account} onChange={setAccount} />
           <PeriodBar from={from} to={to} branch={branch} onFrom={setFrom} onTo={setTo} onBranch={setBranch} showBranch={seesAllBranches} />
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       {!account ? <div className="card p-16 text-center text-brand-400">اختر حساباً لعرض كشفه</div> : isLoading ? <TableSkeleton rows={8} cols={cols.length} /> : <DataTable columns={cols} rows={rows} />}
     </>

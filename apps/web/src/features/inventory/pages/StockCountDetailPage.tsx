@@ -1,3 +1,4 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -142,13 +143,13 @@ export default function StockCountDetailPage() {
                   <td className="px-3 text-xs" dir="ltr">{i.product?.barcode ?? '—'}</td>
                   {(['opening', 'in', 'out', 'damaged', 'closing'] as const).map((k) => {
                     const v = Number(moves?.[i.product_id]?.[k] ?? 0)
-                    return <td key={k} className={`px-3 ${k === 'damaged' && v > 0 ? 'font-bold text-red-600' : 'text-brand-500'}`}>{movesLoading && !moves ? '…' : periodOk ? fmtNum(v) : '—'}</td>
+                    return <td key={k} className={`px-3 ${k === 'damaged' && v > 0 ? 'font-bold text-red-600' : 'text-brand-500'}`}>{movesLoading && !moves ? '…' : periodOk ? <Qty id={i.product_id} v={v} /> : '—'}</td>
                   })}
-                  <td className="px-3 font-semibold">{fmtNum(i.system_qty)}</td>
+                  <td className="px-3 font-semibold"><Qty id={i.product_id} v={i.system_qty} /></td>
                   <td className="px-3">{editable
-                    ? <Input type="number" min={0} step="any" className="!w-28" value={a ?? ''} onChange={(e) => setActual({ ...actual, [i.id]: e.target.value })} />
-                    : (i.actual_qty == null ? '—' : fmtNum(i.actual_qty))}</td>
-                  <td className={`px-3 font-bold ${diff == null || diff === 0 ? 'text-brand-300' : diff < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{diff == null ? (i.diff_qty == null ? '—' : fmtNum(i.diff_qty)) : fmtNum(diff)}</td>
+                    ? <QtyInput id={i.product_id} className="!w-28" value={a ?? ''} onValue={(v, raw) => setActual({ ...actual, [i.id]: raw === '' ? '' : String(v) })} />
+                    : (i.actual_qty == null ? '—' : <Qty id={i.product_id} v={i.actual_qty} />)}</td>
+                  <td className={`px-3 font-bold ${diff == null || diff === 0 ? 'text-brand-300' : diff < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{diff == null ? (i.diff_qty == null ? '—' : <Qty id={i.product_id} v={i.diff_qty} />) : <Qty id={i.product_id} v={diff} />}</td>
                   <td className="px-3">{i.diff_value == null ? '—' : fmtMoney(i.diff_value)}</td>
                   <td className="px-3">{editable && diff !== 0 && diff != null
                     ? <Input placeholder="سبب الفرق" value={reasons[i.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [i.id]: e.target.value })} />

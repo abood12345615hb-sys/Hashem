@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FileText, Plus, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -43,7 +44,7 @@ export default function LeavesPage() {
     queryFn: async () => {
       let q = supabase.from('leave_requests').select('*, employee:employees(full_name), type:leave_types(name,is_paid)').order('from_date', { ascending: false }).limit(300)
       if (status !== 'all') q = q.eq('status', status)
-      return (await q).data ?? []
+      return withEmployees((await q).data ?? [])
     },
   })
   const { data: balances } = useQuery({

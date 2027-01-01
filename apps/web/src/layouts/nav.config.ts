@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, LayoutGrid, Package, Tags, Warehouse, Store, ClipboardList, Truck, ClipboardCheck, Trash2,
+  House, LayoutDashboard, LayoutGrid, Package, Tags, Warehouse, Store, ClipboardList, Truck, ClipboardCheck, Trash2,
   Building2, ShoppingCart, FileText, Users, RotateCcw, Repeat, Clock, Wallet, Banknote, Landmark,
   Scale, Percent, TrendingUp, UserCog, BadgeDollarSign, Gift, BarChart3, GitBranch, ShieldCheck,
   KeyRound, ScrollText, Bell, Settings, Receipt, BadgePercent, BookOpen, BookCopy, ListTree, Calculator, FileBarChart,
@@ -14,21 +14,23 @@ export interface NavItem {
   scope?: 'all'
   /** اسم بديل لمستخدمي الفرع الواحد */
   branchLabel?: string
-  /** يظهر لهذه الأدوار فقط */
-  roles?: string[]
+  /** الصلاحية المطلوبة للظهور (افتراضياً عرض) */
+  action?: string
+  /** يظهر أيضاً لمن يملك عرض هذا القسم */
+  orModule?: string
 }
-export interface NavGroup { title: string; items: NavItem[] }
+export interface NavGroup { title: string; icon: LucideIcon; items: NavItem[] }
 
 // نفس القائمة المقترحة في التحليل
 export const NAV: NavGroup[] = [
-  { title: 'الرئيسية', items: [
+  { title: 'الرئيسية', icon: House, items: [
     { label: 'لوحة التحكم', to: '/', module: 'dashboard', icon: LayoutDashboard },
     { label: 'جميع الإجراءات', to: '/actions', module: '*', icon: Zap },
     { label: 'مساحة العمل المتعددة', to: '/workspace', module: 'dashboard', icon: LayoutGrid },
     { label: 'الاعتمادات', to: '/approvals', module: '*', icon: CheckCheck },
     { label: 'تحليل الإدارة', to: '/analytics', module: 'analytics', icon: PieChart },
   ] },
-  { title: 'المخزون', items: [
+  { title: 'المخزون', icon: Warehouse, items: [
     { label: 'المنتجات', to: '/products', module: 'products', icon: Package },
     { label: 'التصنيفات', to: '/categories', module: 'categories', icon: Tags },
     { label: 'المخزن الرئيسي', to: '/inventory/main', module: 'inventory', icon: Warehouse, scope: 'all' },
@@ -36,20 +38,20 @@ export const NAV: NavGroup[] = [
     { label: 'التسعيرة', to: '/pricing', module: 'pricing', icon: BadgePercent },
     { label: 'طلبات البضاعة', to: '/requests', module: 'requests', icon: ClipboardList },
     { label: 'التحويلات', to: '/transfers', module: 'transfers', icon: Truck },
-    { label: 'تحويل مخزني', to: '/inventory/warehouse-transfer', module: 'transfers', icon: ArrowLeftRight, roles: ['warehouse_manager', 'super_admin', 'head_office'] },
+    { label: 'تحويل مخزني', to: '/inventory/warehouse-transfer', module: 'transfers', action: 'create', icon: ArrowLeftRight, scope: 'all' },
     { label: 'الجرد', to: '/inventory/counts', module: 'stock_counts', icon: ClipboardCheck },
     { label: 'التالف والفاقد', branchLabel: 'مصروفات البضاعة (تالف، تستر، مسروق)', to: '/inventory/damaged', module: 'damaged', icon: Trash2 },
     { label: 'مخزون الأونلاين', to: '/online-stock', module: 'online_stock', icon: Globe, scope: 'all' },
     { label: 'تسويات المخزون', to: '/inventory/adjustments', module: 'stock_adjustments', icon: SlidersHorizontal },
     { label: 'الدفعات والصلاحية', to: '/inventory/batches', module: 'inventory', icon: CalendarClock },
   ] },
-  { title: 'المشتريات', items: [
+  { title: 'المشتريات', icon: PackagePlus, items: [
     { label: 'الموردون', to: '/suppliers', module: 'suppliers', icon: Building2 },
     { label: 'أوامر الشراء', to: '/purchase-orders', module: 'purchase_orders', icon: PackagePlus },
     { label: 'فواتير المشتريات', to: '/purchases', module: 'purchases', icon: Receipt },
     { label: 'فواتير الموردين (خدمات)', to: '/supplier-bills', module: 'supplier_bills', icon: FileSpreadsheet },
   ] },
-  { title: 'المبيعات', items: [
+  { title: 'المبيعات', icon: ShoppingCart, items: [
     { label: 'نقطة البيع', to: '/pos', module: 'pos', icon: ShoppingCart },
     { label: 'عروض الأسعار وأوامر البيع', to: '/sales-orders', module: 'sales_orders', icon: FileSignature },
     { label: 'الفواتير', to: '/sales', module: 'sales', icon: FileText },
@@ -60,7 +62,7 @@ export const NAV: NavGroup[] = [
     { label: 'الهدايا', to: '/gifts', module: 'gifts', icon: Gift },
     { label: 'أذونات البوثات', to: '/kiosk-permits', module: 'kiosk_permits', icon: Tent },
   ] },
-  { title: 'المالية', items: [
+  { title: 'المالية', icon: Landmark, items: [
     { label: 'المصروفات', to: '/expenses', module: 'expenses', icon: Wallet },
     { label: 'الإيرادات الأخرى', to: '/other-income', module: 'income', icon: Banknote },
     { label: 'سندات القبض والصرف', to: '/vouchers', module: 'vouchers', icon: FileCheck },
@@ -71,14 +73,14 @@ export const NAV: NavGroup[] = [
     { label: 'العُهد وتسويتها', to: '/custody', module: 'custody', icon: Briefcase },
     { label: 'القروض', to: '/loans', module: 'loans', icon: HandCoins },
     { label: 'الديون المعدومة والمخصص', to: '/bad-debts', module: 'bad_debts', icon: FileWarning },
-    { label: 'الإقرار الضريبي والزكاة', to: '/zakat-vat', module: 'vat_returns', icon: PiggyBank },
+    { label: 'الإقرار الضريبي والزكاة', to: '/zakat-vat', module: 'vat_returns', orModule: 'zakat', icon: PiggyBank },
     { label: 'العملات وأسعار الصرف', to: '/currencies', module: 'currencies', icon: Coins },
     { label: 'الصندوق وطرق الدفع', to: '/cashbox', module: 'cashbox', icon: Landmark },
     { label: 'حسابات الفروع والتسويات', branchLabel: 'حساب الفرع والتوريد', to: '/branch-accounts', module: 'branch_accounts', icon: Scale },
     { label: 'الضرائب', to: '/taxes', module: 'taxes', icon: Percent },
-    { label: 'الأرباح والخسائر', to: '/profit-loss', module: 'profit_loss', icon: TrendingUp, roles: ['super_admin', 'accountant'] },
+    { label: 'الأرباح والخسائر', to: '/profit-loss', module: 'profit_loss', icon: TrendingUp },
   ] },
-  { title: 'المحاسبة', items: [
+  { title: 'المحاسبة', icon: BookOpen, items: [
     { label: 'الدليل المحاسبي', to: '/accounting/chart', module: 'accounting', icon: ListTree },
     { label: 'القيود اليومية', to: '/accounting/journal', module: 'accounting', icon: BookOpen },
     { label: 'دفتر الأستاذ', to: '/accounting/ledger', module: 'accounting', icon: BookCopy },
@@ -92,17 +94,17 @@ export const NAV: NavGroup[] = [
     { label: 'التسوية البنكية', to: '/accounting/bank-reconciliation', module: 'accounting', icon: CheckCheck },
     { label: 'السنوات المالية والإقفال', to: '/accounting/fiscal-years', module: 'accounting', icon: CalendarCheck },
   ] },
-  { title: 'التقارير المالية', items: [
+  { title: 'التقارير المالية', icon: FileBarChart, items: [
     { label: 'التدفقات النقدية', to: '/accounting/cash-flow', module: 'accounting', icon: Droplets },
     { label: 'أعمار الديون', to: '/accounting/aging', module: 'accounting', icon: Hourglass },
     { label: 'تقرير مراكز التكلفة', to: '/accounting/cost-center-report', module: 'accounting', icon: PieChart },
     { label: 'كشف حساب طرف', to: '/accounting/party-statement', module: 'accounting', icon: Contact },
   ] },
-  { title: 'الأصول والموازنات', items: [
+  { title: 'الأصول والموازنات', icon: Building, items: [
     { label: 'الأصول الثابتة', to: '/fixed-assets', module: 'fixed_assets', icon: Building },
     { label: 'الموازنات', to: '/budgets', module: 'budgets', icon: Target },
   ] },
-  { title: 'الموظفون', items: [
+  { title: 'الموظفون', icon: UserCog, items: [
     { label: 'الموظفون', to: '/employees', module: 'employees', icon: UserCog },
     { label: 'الرواتب', to: '/payroll', module: 'payroll', icon: BadgeDollarSign },
     { label: 'العمولات', to: '/commissions', module: 'commissions', icon: Gift },
@@ -110,8 +112,8 @@ export const NAV: NavGroup[] = [
     { label: 'الإجازات', to: '/hr/leaves', module: '*', icon: Plane },
     { label: 'الشكاوى', to: '/hr/complaints', module: '*', icon: MessageSquareWarning },
   ] },
-  { title: 'التقارير', items: [{ label: 'التقارير', to: '/reports', module: 'reports', icon: BarChart3 }] },
-  { title: 'الإدارة', items: [
+  { title: 'التقارير', icon: BarChart3, items: [{ label: 'التقارير', to: '/reports', module: 'reports', icon: BarChart3 }] },
+  { title: 'الإدارة', icon: Settings, items: [
     { label: 'الفروع', to: '/branches', module: 'branches', icon: GitBranch, scope: 'all' },
     { label: 'المستخدمون', to: '/users', module: 'users', icon: ShieldCheck },
     { label: 'الأدوار والصلاحيات', to: '/roles', module: 'roles', icon: KeyRound },

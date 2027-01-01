@@ -1,3 +1,4 @@
+import { Qty } from '@/components/shared/Qty'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -34,8 +35,8 @@ export default function ProductMovementPage() {
     { key: 'created_at', header: 'التاريخ', render: (r) => fmtDateTime(r.created_at) },
     { key: 'branch', header: 'الموقع', render: (r) => r.branch?.name },
     { key: 'movement_type', header: 'نوع الحركة', render: (r) => TYPES[r.movement_type] ?? r.movement_type },
-    { key: 'qty_in', header: 'وارد', render: (r) => (Number(r.qty_in) ? <span className="text-emerald-700">+{fmtNum(r.qty_in)}</span> : '—') },
-    { key: 'qty_out', header: 'صادر', render: (r) => (Number(r.qty_out) ? <span className="text-red-600">-{fmtNum(r.qty_out)}</span> : '—') },
+    { key: 'qty_in', header: 'وارد', render: (r) => (Number(r.qty_in) ? <span className="text-emerald-700">+<Qty id={r.product_id} v={r.qty_in} /></span> : '—') },
+    { key: 'qty_out', header: 'صادر', render: (r) => (Number(r.qty_out) ? <span className="text-red-600">-<Qty id={r.product_id} v={r.qty_out} /></span> : '—') },
     ...(canCost ? [{ key: 'unit_cost', header: 'التكلفة', render: (r: any) => fmtNum(r.unit_cost) }] : []),
     { key: 'note', header: 'ملاحظة', render: (r) => r.note ?? '' },
   ]

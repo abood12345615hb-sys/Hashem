@@ -1,5 +1,5 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
 import { fmtDate, fmtMoney, toISODate } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { PartySelect, type PartyType } from '@/components/shared/PartySelect'
@@ -36,7 +36,7 @@ export default function PartyStatementPage() {
           <PartySelect type={type} value={party} onChange={setParty} className="w-56" />
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       {!party ? <div className="card p-16 text-center text-brand-400">اختر الطرف لعرض كشف حسابه</div> : isLoading ? <TableSkeleton rows={8} cols={cols.length} /> : <DataTable columns={cols} rows={rows} />}
     </>

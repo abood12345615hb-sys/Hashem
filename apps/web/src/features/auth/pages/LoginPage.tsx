@@ -1,3 +1,4 @@
+import { ServerOffline } from '@/components/shared/ServerOffline'
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -56,11 +57,7 @@ export default function LoginPage() {
           النظام جديد ولا يوجد مستخدمون. <Link to="/setup" className="font-bold underline">أنشئ حساب مدير النظام</Link>
         </div>
       )}
-      {setup.isError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          تعذر الاتصال بقاعدة البيانات. تأكد من: ١) مفاتيح <b dir="ltr">.env</b> ٢) تشغيل ملفات SQL (راجع README).
-        </div>
-      )}
+      {setup.isError && <ServerOffline onRetry={() => void setup.refetch()} busy={setup.isFetching} />}
       <div>
         <h2 className="text-[1.7rem] font-bold text-brand-800">مرحباً بعودتك</h2>
         <div className="mt-2 h-px w-16 bg-gradient-to-l from-gold-500 to-transparent" />

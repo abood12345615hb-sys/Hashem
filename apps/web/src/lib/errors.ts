@@ -13,6 +13,7 @@ const MAP: Record<string, string> = {
   EMPTY_INVOICE: 'الفاتورة بلا بنود',
   EMPTY_TRANSFER: 'التحويل بلا بنود',
   EMPTY_RETURN: 'لم تحدد أي بند للإرجاع',
+  CREDIT_SALES_DISABLED: 'البيع الآجل موقوف من الإعدادات',
   CUSTOMER_REQUIRED_FOR_CREDIT: 'يجب اختيار عميل عند البيع بالآجل',
   CUSTOMER_REQUIRED: 'اسم العميل ورقم جواله مطلوبان في كل عملية بيع',
   CUSTOMER_PHONE_REQUIRED: 'أدخل رقم جوال العميل',
@@ -34,7 +35,8 @@ const MAP: Record<string, string> = {
   SOD_SAME_USER: 'فصل المهام: لا يمكن لنفس الشخص تنفيذ المرحلتين',
   SOD_APPROVAL_REQUIRED: 'هذه العملية تتجاوز حد الاعتماد وتحتاج موافقة شخص آخر — سجّلها من الشاشة المخصصة لتُرسل للاعتماد',
   FORBIDDEN_RECEIVER: 'الاستلام لمدير الفرع (أو مدير المخزن) فقط عند وصول البضاعة',
-  FORBIDDEN_REQUEST_TRANSFER: 'قبول الطلبات وإنشاء تحويلها لمدير النظام أو الإدارة الرئيسية فقط',
+  FORBIDDEN_REQUEST_TRANSFER: 'قبول الطلبات وإنشاء تحويلها لمدير النظام أو الإدارة الرئيسية أو مدير المخزن فقط',
+  REQUEST_QTY_REQUIRED: 'حدد كمية المنتج قبل الاعتماد',
   RECONCILE_REQUIRED: 'طابِق الكميات المستلمة لكل صنف قبل تأكيد الاستلام',
   INVALID_DISCOUNT_PERCENT: 'نسبة الخصم يجب أن تكون رقماً صحيحاً من 10 إلى 100',
   LARGE_AMOUNT_ROLE: 'هذا المبلغ كبير: ينفّذه مدير النظام أو الإدارة الرئيسية أو المحاسب فقط. الحد ',
@@ -178,5 +180,12 @@ export function errMsg(e: unknown): string {
   if (raw.includes('violates not-null constraint')) return 'حقل مطلوب لم يُعبّأ'
   if (raw.includes('violates foreign key')) return 'لا يمكن الحذف أو التعديل لارتباط السجل ببيانات أخرى'
   if (raw.includes('Invalid login credentials')) return 'بيانات الدخول غير صحيحة'
+  // أخطاء الشبكة ونظام التشغيل تصل بالإنجليزية: لا تُعرض رموزها للمستخدم
+  if (/Failed to fetch|NetworkError|Load failed|ERR_INTERNET|ERR_NETWORK|fetch failed|timeout|^offline$/i.test(raw)) return 'تعذر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة'
+  if (/JWT expired|invalid JWT|refresh_token|session_not_found|Auth session missing/i.test(raw)) return 'انتهت الجلسة — سجّل الدخول من جديد'
+  if (/\b(EPERM|EACCES|EROFS)\b/.test(raw)) return 'ويندوز يمنع الكتابة في هذا المجلد — اختر مجلداً آخر للنسخ الاحتياطي'
+  if (/\bENOSPC\b/.test(raw)) return 'مساحة القرص ممتلئة'
+  if (/\bENOENT\b/.test(raw)) return 'المجلد أو الملف غير موجود — اختر مجلداً آخر'
+  if (!/[\u0600-\u06FF]/.test(raw)) { console.error('[errMsg]', e); return `حدث خطأ غير متوقع — أعد المحاولة، وإن تكرر أرسل صورة الشاشة للدعم (${raw.slice(0, 90)})` }
   return raw
 }

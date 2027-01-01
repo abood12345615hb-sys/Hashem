@@ -1,5 +1,5 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
 import { fmtMoney, sumBy, toISODate } from '@/lib/formatters'
@@ -32,7 +32,7 @@ export default function CostCenterReportPage() {
       <PageHeader title="تقرير مراكز التكلفة" subtitle="الإيرادات والمصروفات المحمّلة على كل مركز (من القيود)"
         actions={<>
           <PeriodBar from={from} to={to} branch={branch} onFrom={setFrom} onTo={setTo} onBranch={setBranch} showBranch={seesAllBranches} />
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="إجمالي الإيرادات" value={fmtMoney(sumBy(rows, 'revenue'))} tone="green" />

@@ -1,3 +1,4 @@
+import { qtyText, useWeights } from '@/hooks/useWeights'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -46,6 +47,7 @@ function greeting() {
 }
 
 export default function DashboardPage() {
+  const weights = useWeights()
   const { can, seesAllBranches } = usePermission()
   const showSalesChart = can('sales_chart', 'view')
   const profile = useAuth((s) => s.profile)
@@ -74,13 +76,13 @@ export default function DashboardPage() {
     queryFn: async () => {
       const { data, error } = await br(supabase.from('v_top_products').select('*').order('qty_sold', { ascending: false }).limit(80))
       if (error) throw error
-      const m = new Map<string, { name: string; qty: number; revenue: number }>()
-      ;(data ?? []).forEach((x: any) => { const c = m.get(x.product_id) ?? { name: x.product_name, qty: 0, revenue: 0 }; c.qty += Number(x.qty_sold); c.revenue += Number(x.revenue); m.set(x.product_id, c) })
+      const m = new Map<string, { id: string; name: string; qty: number; revenue: number }>()
+      ;(data ?? []).forEach((x: any) => { const c = m.get(x.product_id) ?? { id: x.product_id, name: x.product_name, qty: 0, revenue: 0 }; c.qty += Number(x.qty_sold); c.revenue += Number(x.revenue); m.set(x.product_id, c) })
       return [...m.values()].sort((a, b) => b.qty - a.qty).slice(0, 6)
     },
   })
   // القائمة والعدد الكلي من طلب واحد
-  const low = useQuery({ queryKey: ['dash-low', branchId], queryFn: async () => { const { data, count } = await br(supabase.from('v_low_stock').select('product_name,branch_name,qty_on_hand,is_out', { count: 'exact' }).limit(6)); return { rows: (data ?? []) as any[], count: (count ?? 0) as number } } })
+  const low = useQuery({ queryKey: ['dash-low', branchId], queryFn: async () => { const { data, count } = await br(supabase.from('v_low_stock').select('product_id,product_name,branch_name,qty_on_hand,is_out', { count: 'exact' }).limit(6)); return { rows: (data ?? []) as any[], count: (count ?? 0) as number } } })
   const staff = useQuery({
     queryKey: ['dash-staff', branchId],
     queryFn: async () => {
@@ -268,7 +270,7 @@ export default function DashboardPage() {
                 <li key={p.name}>
                   <div className="mb-1 flex items-center justify-between text-sm">
                     <span className="flex min-w-0 items-center gap-2"><Rank n={i + 1} /><span className="truncate font-semibold text-brand-800">{p.name}</span></span>
-                    <span className="shrink-0 text-xs text-brand-400">{fmtNum(p.qty)} حبة · <b className="text-brand-800">{fmtMoney(p.revenue, false)}</b></span>
+                    <span className="shrink-0 text-xs text-brand-400">{qtyText(weights, p.id, p.qty)}{!weights[p.id] && ' حبة'} · <b className="text-brand-800">{fmtMoney(p.revenue, false)}</b></span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-cream-200"><div className="h-full rounded-full bg-gradient-to-l from-brand-400 to-brand-700" style={{ width: `${(p.qty / top.data[0].qty) * 100}%` }} /></div>
                 </li>
@@ -283,7 +285,7 @@ export default function DashboardPage() {
               {low.data.rows.map((p: any, i: number) => (
                 <li key={i} className="flex items-center justify-between py-2.5">
                   <div className="min-w-0"><div className="truncate text-sm font-semibold text-brand-800">{p.product_name}</div><div className="text-xs text-brand-300">{p.branch_name}</div></div>
-                  <Badge tone={p.is_out ? 'red' : 'amber'}>{p.is_out ? 'نافد' : `${fmtNum(p.qty_on_hand)} متبقي`}</Badge>
+                  <Badge tone={p.is_out ? 'red' : 'amber'}>{p.is_out ? 'نافد' : `${qtyText(weights, p.product_id, p.qty_on_hand)} متبقي`}</Badge>
                 </li>
               ))}
             </ul>

@@ -1,3 +1,5 @@
+import { QtyInput } from '@/components/shared/Qty'
+import { qtyText, useWeights } from '@/hooks/useWeights'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,7 +9,7 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useCurrencyInfo, useLatestRates, useMainWarehouse, usePaymentMethods, useSuppliers } from '@/hooks/useLookups'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtFc, fmtMoney, fmtNum, round2, toISODate } from '@/lib/formatters'
+import { fmtFc, fmtMoney, round2, toISODate } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ProductPicker, type PickedProduct } from '@/components/shared/ProductPicker'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +19,7 @@ import { handlePendingApproval } from '@/lib/approvals'
 interface Line { product: PickedProduct; qty: number; unit_cost: number; discount: number; batch_no: string; expiry_date: string }
 
 export default function PurchaseFormPage() {
+  const weights = useWeights()
   const nav = useNavigate()
   const qc = useQueryClient()
   const { data: main } = useMainWarehouse()
@@ -154,7 +157,7 @@ export default function PurchaseFormPage() {
               {lines.map((l, i) => (
                 <tr key={l.product.id}>
                   <td className="px-3 py-2 font-semibold">{l.product.name}<LotHint lots={(lots ?? []).filter((x: any) => x.product_id === l.product.id)} price={(l.qty > 0 ? l.unit_cost - l.discount / l.qty : l.unit_cost) * effRate} /></td>
-                  <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} /></td>
+                  <td className="px-2"><QtyInput id={l.product.id} className="!w-24" value={l.qty} onValue={(qty) => upd(i, { qty })} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-28" value={l.unit_cost} onChange={(e) => upd(i, { unit_cost: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input type="number" min={0} step="any" className="!w-24" value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
                   <td className="px-2"><Input className="!w-24" value={l.batch_no} onChange={(e) => upd(i, { batch_no: e.target.value })} /></td>
@@ -200,14 +203,15 @@ export default function PurchaseFormPage() {
 }
 
 /** تنبيه التسعيرة: هل سعر الشراء الجديد يطابق دفعة موجودة أم ينشئ دفعة جديدة؟ */
-function LotHint({ lots, price }: { lots: { purchase_price: number; qty_on_hand: number }[]; price: number }) {
+function LotHint({ lots, price }: { lots: { product_id: string; purchase_price: number; qty_on_hand: number }[]; price: number }) {
+  const weights = useWeights()
   if (!lots.length) return null
   const p = Math.round(price * 1000) / 1000
   const same = lots.find((l) => Math.round(Number(l.purchase_price) * 1000) / 1000 === p)
-  if (same) return <div className="mt-0.5 text-[11px] font-normal text-emerald-700">يُضاف إلى دفعة بنفس السعر ({fmtNum(same.qty_on_hand)} حبة حالياً)</div>
+  if (same) return <div className="mt-0.5 text-[11px] font-normal text-emerald-700">يُضاف إلى دفعة بنفس السعر ({qtyText(weights, same.product_id, same.qty_on_hand)}{weights[same.product_id] ? '' : ' حبة'} حالياً)</div>
   return (
     <div className="mt-0.5 text-[11px] font-normal text-gold-800">
-      سعر جديد ← تُنشأ دفعة مستقلة · الموجود: {lots.map((l) => `${fmtNum(l.qty_on_hand)} × ${fmtMoney(l.purchase_price, false)}`).join('، ')}
+      سعر جديد ← تُنشأ دفعة مستقلة · الموجود: {lots.map((l) => `${qtyText(weights, l.product_id, l.qty_on_hand)} × ${fmtMoney(l.purchase_price, false)}`).join('، ')}
     </div>
   )
 }

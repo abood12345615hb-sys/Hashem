@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { employeeNames } from '@/lib/employeeNames'
 import { withCache } from '@/lib/offline'
 import { setBaseCurrency } from '@/lib/formatters'
 
@@ -66,7 +67,7 @@ export const useExpenseEmployees = (enabled: boolean) => useQuery({
   queryKey: ['expense-employees'], enabled, staleTime: 5 * 60_000,
   queryFn: async () => { const { data, error } = await supabase.rpc('fn_expense_employees'); if (error) throw error; return (data ?? []) as { id: string; full_name: string }[] },
 })
-export const useActiveEmployees = () => useActiveList('employees', 'id,full_name', 'full_name', { status: 'active' })
+export const useActiveEmployees = (enabled = true) => useQuery({ queryKey: ['employee-names'], enabled, staleTime: 60_000, queryFn: async () => (await employeeNames()).filter((e) => e.active) })
 
 export const useCompany = () =>
   useQuery({
@@ -106,9 +107,10 @@ export const useSetting = <T,>(key: string, fallback: T) =>
 export async function saveSetting(key: string, value: unknown) {
   const { data } = await supabase.from('settings').select('id').eq('key', key).is('branch_id', null).maybeSingle()
   const res = data
-    ? await supabase.from('settings').update({ value }).eq('id', data.id)
-    : await supabase.from('settings').insert({ key, value })
+    ? await supabase.from('settings').update({ value }).eq('id', data.id).select('id')
+    : await supabase.from('settings').insert({ key, value }).select('id')
   if (res.error) throw res.error
+  if (!res.data?.length) throw new Error('FORBIDDEN')   // رفضه الخادم بصمت: لا نعرض «تم الحفظ»
 }
 
 // ── هوية الشركة (الاسم + الشعار) لشاشة الدخول: تُقرأ قبل تسجيل الدخول عبر دالة عامة، وتُخزَّن محلياً للظهور الفوري

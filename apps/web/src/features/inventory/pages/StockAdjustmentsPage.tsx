@@ -1,3 +1,4 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
@@ -6,7 +7,7 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDate, fmtMoney, fmtNum, toISODate } from '@/lib/formatters'
+import { fmtDate, fmtMoney, toISODate } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
 import { ProductPicker } from '@/components/shared/ProductPicker'
@@ -107,7 +108,7 @@ export default function StockAdjustmentsPage() {
             {items.map((it, i) => (
               <div key={it.product_id} className="grid grid-cols-12 items-center gap-2 rounded-xl border border-cream-300 p-2">
                 <div className="col-span-12 truncate text-sm font-semibold sm:col-span-5">{it.name}</div>
-                <Input className="col-span-5 sm:col-span-3" type="number" inputMode="decimal" min={0} step="any" placeholder="الكمية" value={it.qty} onChange={(e) => setItem(i, 'qty', e.target.value)} />
+                <div className="col-span-5 sm:col-span-3"><QtyInput id={it.product_id} inputMode="decimal" placeholder="الكمية" value={it.qty} onValue={(v) => setItem(i, 'qty', v ? String(v) : '')} /></div>
                 {f.kind !== 'decrease' ? <Input className="col-span-5 sm:col-span-3" type="number" inputMode="decimal" min={0} step="any" placeholder="تكلفة الوحدة" value={it.unit_cost} onChange={(e) => setItem(i, 'unit_cost', e.target.value)} /> : <span className="col-span-5 text-xs text-brand-300 sm:col-span-3">تكلفة تلقائية</span>}
                 <button className="col-span-2 flex h-10 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 sm:col-span-1" onClick={() => setItems((s) => s.filter((_, j) => j !== i))}><Trash2 className="mx-auto h-4 w-4" /></button>
               </div>
@@ -121,7 +122,7 @@ export default function StockAdjustmentsPage() {
         <p className="mb-3 text-sm text-brand-500">{fmtDate(view?.adj_date)} · {view?.branch_name} · {view?.reason ?? ''}</p>
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-cream-100 text-xs text-brand-700"><tr><th className="p-2 text-start">المنتج</th><th className="p-2 text-start">الكمية</th><th className="p-2 text-start">تكلفة الوحدة</th><th className="p-2 text-start">القيمة</th></tr></thead>
           <tbody className="divide-y divide-cream-200">{(vitems ?? []).map((i: any) => (
-            <tr key={i.id}><td className="p-2">{i.product?.name}</td><td className="p-2">{fmtNum(i.qty)}</td><td className="p-2">{fmtMoney(i.unit_cost, false)}</td><td className="p-2 font-bold">{fmtMoney(i.line_value, false)}</td></tr>))}</tbody></table></div>
+            <tr key={i.id}><td className="p-2">{i.product?.name}</td><td className="p-2"><Qty id={i.product_id} v={i.qty} /></td><td className="p-2">{fmtMoney(i.unit_cost, false)}</td><td className="p-2 font-bold">{fmtMoney(i.line_value, false)}</td></tr>))}</tbody></table></div>
       </Modal>
     </>
   )

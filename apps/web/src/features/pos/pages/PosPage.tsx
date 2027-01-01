@@ -1,3 +1,4 @@
+import { fromGrams, qtySum, qtyText, toGrams, useWeights } from '@/hooks/useWeights'
 import { usePosTaxTypes } from '@/hooks/useTaxMode'
 import { useInPane } from '@/features/dashboard/workspace/PaneContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import { useAuth } from '@/store/auth.store'
 import { computeSale, useCart, withCardTax } from '@/store/cart.store'
 import { useCategories, useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useDebounce } from '@/hooks/useDebounce'
-import { fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtMoney, fmtNum, round2 } from '@/lib/formatters'
 import { isNative, scanBarcode } from '@/lib/platform'
 import { enqueueSale, isNetworkError, onSynced, startOfflineSync, useOffline, withCache } from '@/lib/offline'
 import { OfflineQueueDialog } from '../components/OfflineQueueDialog'
@@ -152,9 +153,11 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
   const due = cashTaxed ? withTax : totals.net
   const discountOver = !forced && discountLimit != null && totals.gross > 0 && (totals.discount / totals.gross) * 100 > discountLimit + 0.001
 
+  const weights = useWeights()
   const addProduct = (p: any) => {
     const max = available(p.id)
     if (max <= 0) return toast.error(`نفدت الكمية: ${p.name}`)
+    const have = inCart(p.id) ?? 0
     const err = cart.add({
       product_id: p.id,
       name: p.name,
@@ -162,7 +165,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
       unit_price: priceOf(p),
       tax_rate: Number(p.tax?.rate ?? 0),
       max_qty: max,
-    })
+    }, weights[p.id] ? Math.min(1, Math.max(max - have, 0)) || 1 : 1) // منتج وزن: أقل من كيلو متبقٍّ يُضاف كما هو
     if (err) toast.error(err)
   }
 
@@ -199,7 +202,9 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     if (window.matchMedia('(pointer: fine)').matches && !inPane) barcodeRef.current?.focus()
   }, [])
   useEffect(() => { if (!cart.items.length) { setCartOpen(false); setExtras(false) } }, [cart.items.length])
-  const count = cart.items.reduce((n, i) => n + i.qty, 0)
+  const count = qtySum(weights, cart.items)
+  // زر + و− لمنتج الوزن: 50 جرام في كل ضغطة
+  const stepOf = (id: string) => (weights[id] ? fromGrams(50, weights[id]) : 1)
   const inCart = (id: string) => cart.items.find((i) => i.product_id === id)?.qty
 
   // إيصال محلي لبيع محفوظ دون اتصال (يُرفع لاحقاً بنفس client_ref)
@@ -209,7 +214,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     setReceipt({
       invoice_no: `OFF-${ref.slice(0, 8).toUpperCase()}`, invoice_date: new Date().toISOString(), branch: branchName, cashier,
       customer: cart.customer?.name,
-      items: saleItems.map((i) => ({ name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount })),
+      items: saleItems.map((i) => ({ product_id: i.product_id, name: i.name, qty: i.qty, unit_price: i.unit_price, line_total: i.qty * i.unit_price - i.discount })),
       subtotal: totals.gross, discount: totals.discount, tax_amount: sums.tax, total: sums.total, paid_amount: paid,
       change_amount: Math.max(recv - paid, 0), remaining: Math.max(sums.total - paid, 0),
       payments: payments.map((p) => ({ method: mName(p.payment_method_id), amount: p.amount })),
@@ -268,7 +273,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
     const { data: inv } = await supabase
       .from('sales_invoices')
       .select(
-        '*, items:sales_invoice_items(qty,unit_price,line_total,product:products(name)), pays:sales_payments(amount,method:payment_methods(name)), customer:customers(name)',
+        '*, items:sales_invoice_items(product_id,qty,unit_price,line_total,product:products(name)), pays:sales_payments(amount,method:payment_methods(name)), customer:customers(name)',
       )
       .eq('id', data.id)
       .single()
@@ -280,7 +285,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         cashier,
         customer: inv.customer?.name,
         items: inv.items.map((i: any) => ({
-          name: i.product?.name,
+          product_id: i.product_id, name: i.product?.name,
           qty: Number(i.qty),
           unit_price: Number(i.unit_price),
           line_total: Number(i.line_total),
@@ -294,6 +299,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
         remaining: Number(inv.remaining),
         payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
         note: inv.note,
+        credit_tax: round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining)),
       })
     }
     toast.success(`تم البيع: ${data.invoice_no}`)
@@ -355,13 +361,13 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
                     <div className="flex h-24 w-full items-center justify-center bg-cream-200 text-3xl font-bold text-gold-600 lg:h-28">
                       {p.image_url ? <img src={p.image_url} alt="" className="h-full w-full object-cover" /> : p.name.trim().charAt(0)}
                     </div>
-                    {!!inCart(p.id) && <span className="absolute end-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-800 px-2 text-sm font-bold text-gold-100">{inCart(p.id)}</span>}
+                    {!!inCart(p.id) && <span className="absolute end-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-800 px-2 text-sm font-bold text-gold-100">{qtyText(weights, p.id, inCart(p.id))}</span>}
                     <div className="flex flex-1 flex-col p-2">
                       <div className="line-clamp-2 text-sm font-semibold leading-tight">{p.name}</div>
                       <div className="mt-auto flex items-center justify-between pt-1">
                         <b className="text-brand-700">{fmtMoney(priceOf(p))}</b>
                         <span className={`text-[11px] ${q <= 0 ? 'text-red-600' : 'text-stone-400'}`}>
-                          {q <= 0 ? 'نافد' : `متاح ${fmtNum(q)}`}
+                          {q <= 0 ? 'نافد' : `متاح ${qtyText(weights, p.id, q)}`}
                         </span>
                       </div>
                     </div>
@@ -419,21 +425,21 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
                 <div className="flex items-center rounded-lg border border-stone-300">
                   <button
                     className="p-3"
-                    onClick={() => (i.qty > 1 ? cart.setQty(i.product_id, i.qty - 1) : cart.remove(i.product_id))}
+                    onClick={() => (i.qty > stepOf(i.product_id) ? cart.setQty(i.product_id, round2(i.qty - stepOf(i.product_id))) : cart.remove(i.product_id))}
                   >
                     <Minus className="h-4 w-4" />
                   </button>
                   <input
                     type="number"
-                    className="w-12 border-x border-cream-300 py-1 text-center text-sm outline-none"
-                    value={i.qty}
-                    onChange={(e) => cart.setQty(i.product_id, Number(e.target.value))}
+                    className={`${weights[i.product_id] ? 'w-16' : 'w-12'} border-x border-cream-300 py-1 text-center text-sm outline-none`}
+                    value={weights[i.product_id] ? toGrams(i.qty, weights[i.product_id]) : i.qty}
+                    onChange={(e) => cart.setQty(i.product_id, weights[i.product_id] ? fromGrams(Number(e.target.value), weights[i.product_id]) : Number(e.target.value))}
                   />
-                  <button className="p-3" onClick={() => cart.setQty(i.product_id, i.qty + 1)}>
+                  <button className="p-3" onClick={() => cart.setQty(i.product_id, round2(i.qty + stepOf(i.product_id)))}>
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
-                <span className="text-xs text-stone-400">× {fmtMoney(i.unit_price, false)}</span>
+                <span className="text-xs text-stone-400">{weights[i.product_id] ? <>جرام · {fmtMoney(i.unit_price, false)} لكل {fmtNum(weights[i.product_id])} جرام</> : <>× {fmtMoney(i.unit_price, false)}</>}</span>
                 <input
                   type="number"
                   min={0}
@@ -485,7 +491,7 @@ function PosScreen({ shift, cashier, branchName }: { shift: any; cashier: string
             <span>الصافي</span>
             <span>{fmtMoney(due)}</span>
           </div>
-          {!cashTaxed && totals.rate > 0 && totals.net > 0 && <div className="flex justify-between text-xs text-stone-500"><span>عند الدفع بالشبكة (مع الضريبة)</span><span>{fmtMoney(withTax)}</span></div>}
+          {!cashTaxed && totals.rate > 0 && totals.net > 0 && <div className="flex justify-between text-xs text-stone-500"><span>{taxTypes.includes('credit') ? 'بالشبكة أو الآجل (مع الضريبة)' : 'عند الدفع بالشبكة (مع الضريبة)'}</span><span>{fmtMoney(withTax)}</span></div>}
                     <Button data-hotkey="F10" variant="success" size="lg" className="w-full" disabled={!cart.items.length} onClick={() => setPayOpen(true)}>
             الدفع {fmtMoney(due)}<span className="hidden text-xs opacity-80 lg:inline">(F10)</span>
           </Button>

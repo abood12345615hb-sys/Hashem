@@ -1,8 +1,9 @@
+import { qtySum, qtyText, useWeights } from '@/hooks/useWeights'
 import { useEffect, useRef, useState } from 'react'
 import JsBarcode from 'jsbarcode'
 import { CheckCircle2, Printer, Share2 } from 'lucide-react'
 import clsx from 'clsx'
-import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtDateTime, fmtMoney } from '@/lib/formatters'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useCompany, useSetting } from '@/hooks/useLookups'
@@ -14,23 +15,23 @@ import { printArea } from '@/lib/printReceipt'
 
 export interface ReceiptData {
   invoice_no: string; invoice_date: string; branch?: string; cashier?: string; customer?: string
-  items: { name: string; qty: number; unit_price: number; line_total: number }[]
+  items: { product_id?: string; name: string; qty: number; unit_price: number; line_total: number }[]
   subtotal: number; discount: number; tax_amount: number; total: number
   paid_amount: number; change_amount: number; remaining: number
   payments?: { method: string; amount: number }[]
   note?: string | null
   /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
   returns_total?: number; refunded?: number; net_after_returns?: number
+  /** ضريبة المتبقي الآجل: تظهر للموظف على الشاشة فقط ولا تدخل الإيصال المطبوع ولا ملف PDF */
+  credit_tax?: number
 }
-
-/** إجمالي كمية المنتجات المباعة */
-export const receiptQty = (items: { qty: number }[]) => items.reduce((n, i) => n + Number(i.qty), 0)
 
 /**
  * معاينة الإيصال. مع animate=true تظهر طابعة تُخرج الإيصال تدريجياً
  * ثم تتحول الحالة إلى «اكتملت العملية» (يُستخدم بعد إتمام البيع في نقطة البيع).
  */
 export function ReceiptModal({ data, onClose, animate = false }: { data: ReceiptData | null; onClose: () => void; animate?: boolean }) {
+  const weights = useWeights()
   const { data: company } = useCompany()
   const { data: printCfg } = useSetting<{ paper?: string }>('invoice.print', { paper: '80mm' })
   const a4 = printCfg?.paper === 'A4'
@@ -80,12 +81,19 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
   }
 
   return (
-    <Modal open onClose={onClose} title={animate ? 'إتمام البيع' : `فاتورة ${data.invoice_no}`} size="sm"
+    <Modal open onClose={onClose} title={animate ? 'إتمام البيع' : `فاتورة ${data.invoice_no}`} size={a4 ? 'lg' : 'sm'}
       footer={<>
         <Button variant={ready ? 'success' : 'secondary'} loading={sharing} disabled={!done || sharing} onClick={() => void share()}><Share2 className="h-4 w-4" /> {ready ? 'الملف جاهز — اضغط للمشاركة' : 'مشاركة PDF'}</Button>
         <Button disabled={!done} onClick={() => (isNative() ? void share() : void printArea('print-area', a4 ? 'a4' : 'receipt'))}><Printer className="h-4 w-4" /> طباعة</Button>
       </>}>
 
+      {!!data.credit_tax && (
+        <div className="no-print mb-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-900">
+          <div className="flex justify-between"><span>الضريبة المحتسبة على الآجل</span><b>{fmtMoney(data.credit_tax)}</b></div>
+          <div className="flex justify-between"><span>المطلوب عند التحصيل (مع الضريبة)</span><b>{fmtMoney(data.remaining + data.credit_tax)}</b></div>
+          <div className="mt-0.5 text-xs">للعرض على الجهاز فقط — لا تُطبع في الفاتورة</div>
+        </div>
+      )}
       {animate && (
         <div className="relative z-10 mx-auto -mb-1 w-full max-w-[330px] rounded-t-2xl bg-gradient-to-b from-brand-800 to-brand-950 px-4 pb-3 pt-3 text-cream-100 shadow-lg">
           <div className="flex items-center justify-between text-xs">
@@ -102,10 +110,10 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
       {canHide && <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={noPrice} onChange={(e) => setNoPrice(e.target.checked)} /> فاتورة بدون أسعار (للتسويات)</label>}
       {a4 && <style>{`#print-area.a4{background:#fff url(/branding/letterhead-a4.webp) top center/100% auto no-repeat;aspect-ratio:210/297;padding:36% 8% 20%}
 @media print{@page{size:A4;margin:0}#print-area.a4{width:210mm!important;max-width:none;height:297mm;padding:76mm 16mm 42mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`}</style>}
-      <div className={clsx('mx-auto overflow-hidden', animate && 'max-w-[330px]')}>
-        <div id="print-area" style={{ width: a4 ? '190mm' : undefined }}
+      <div className={clsx('mx-auto overflow-hidden', a4 ? 'max-w-[560px]' : animate && 'max-w-[330px]')}>
+        <div id="print-area"
           className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 pb-3 shadow-md', animate && done && '!animate-none',
-            a4 ? 'a4 max-w-[560px] text-[12px]' : 'receipt80 max-w-[320px] px-3 text-[12.5px] font-medium text-[#2b1a0b]')}>
+            a4 ? 'a4 text-[12px]' : 'receipt80 max-w-[320px] px-3 text-[12.5px] font-medium text-[#2b1a0b]')}>
           <div className="text-center">
             {/* ترويسة متجهة (SVG) من نموذج الفاتورة — حادة بأي حجم طباعة أو تكبير */}
             {!a4 && <img src="/branding/receipt/header.svg" alt={company?.name ?? 'هاشم للطيب'} className="mx-auto mb-1 block w-full" decoding="sync" />}
@@ -123,12 +131,12 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
               {data.items.map((i, k) => (
                 <tr key={k}>
                   <td className="py-0.5">{i.name}{!noPrice && <div className="text-[10px] text-stone-500">{fmtMoney(i.unit_price, false)}</div>}</td>
-                  <td className="text-center">{fmtNum(i.qty)}</td>
+                  <td className="text-center">{qtyText(weights, i.product_id, i.qty)}</td>
                   {!noPrice && <td className="text-end">{fmtMoney(i.qty * i.unit_price, false)}</td>}
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr className="border-t border-dashed font-bold"><td className="pt-1">إجمالي الكمية</td><td className="pt-1 text-center">{fmtNum(receiptQty(data.items))}</td>{!noPrice && <td />}</tr></tfoot>
+            <tfoot><tr className="border-t border-dashed font-bold"><td className="pt-1">إجمالي الكمية</td><td className="pt-1 text-center">{qtySum(weights, data.items)}</td>{!noPrice && <td />}</tr></tfoot>
           </table>
           <hr className="my-2 border-dashed" />
           {!noPrice && <>

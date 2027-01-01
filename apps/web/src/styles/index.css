@@ -339,9 +339,23 @@ input.date-input:not(:focus)::-webkit-datetime-edit-text,
 input.date-input:not(:focus)::-webkit-datetime-edit-month-field,
 input.date-input:not(:focus)::-webkit-datetime-edit-day-field,
 input.date-input:not(:focus)::-webkit-datetime-edit-year-field,
+input.date-input:not(:focus)::-webkit-datetime-edit-hour-field,
+input.date-input:not(:focus)::-webkit-datetime-edit-minute-field,
+input.date-input:not(:focus)::-webkit-datetime-edit-ampm-field,
 input.date-input:not(:focus)::-webkit-date-and-time-value {
   color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
 }
+/* أيقونة المتصفح الأصلية: كروم الجوال يرسمها فوق النص في الواجهة العربية. نخفيها ونبقيها منطقة ضغط فوق أيقونتنا */
+input.date-input::-webkit-calendar-picker-indicator {
+  position: absolute !important; top: 0; bottom: 0; width: 2.5rem; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; background: none;
+}
+[dir='rtl'] input.input.date-input { text-align: right; padding-right: .875rem !important; padding-left: 2.4rem !important; }
+[dir='ltr'] input.input.date-input { text-align: left; padding-left: .875rem !important; padding-right: 2.4rem !important; }
+[dir='rtl'] input.date-input::-webkit-calendar-picker-indicator { left: 0; right: auto; }
+[dir='ltr'] input.date-input::-webkit-calendar-picker-indicator { right: 0; left: auto; }
+[dir='rtl'] input.input.date-input::-webkit-datetime-edit { display: flex; justify-content: flex-end; }
+[dir='rtl'] input.input.date-input::-webkit-date-and-time-value { text-align: right; }
+input.letter-blank.date-input::-webkit-calendar-picker-indicator { left: 0; right: 0; width: 100%; }
 /* على الشاشات الدقيقة (لابتوب) عند التركيز بلوحة المفاتيح يظهر الحقل الأصلي بدل النص المعروض */
 @media (pointer: fine) {
   input.date-input:focus + .date-text { display: none; }

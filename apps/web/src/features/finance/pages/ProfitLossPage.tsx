@@ -1,5 +1,5 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
 import { toISODate } from '@/lib/formatters'
@@ -20,7 +20,7 @@ export default function ProfitLossPage() {
       <PageHeader title="الأرباح والخسائر" subtitle="قائمة الدخل من الأستاذ العام — كل فرع بشكل مستقل أو الشركة كاملة"
         actions={<>
           <PeriodBar from={from} to={to} branch={branch} onFrom={setFrom} onTo={setTo} onBranch={setBranch} showBranch={seesAllBranches} />
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="profit_loss" />
         </>} />
       <IncomeStatement from={from} to={to} branch={branch} />
     </>

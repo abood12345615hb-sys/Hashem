@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Eye, FileText, Hourglass, XCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -41,7 +42,7 @@ export default function ComplaintsPage() {
       else if (status !== 'all') q = q.eq('status', status)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
   const refresh = () => qc.invalidateQueries({ queryKey: ['complaints'] })

@@ -1,3 +1,5 @@
+import { QtyInput } from '@/components/shared/Qty'
+import { qtySum, useWeights } from '@/hooks/useWeights'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -6,7 +8,6 @@ import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useBranches } from '@/hooks/useLookups'
-import { fmtNum } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ScanButton } from '@/components/shared/ScanButton'
 import { Button } from '@/components/ui/Button'
@@ -16,6 +17,7 @@ type Line = { product_id: string; name: string; barcode: string | null; qty: num
 
 /** تحويل مخزني مباشر بين أي فرعين (لمدير المخازن): ينشئ تحويلاً ثم يُصرف ويستلمه الفرع المستلم بعد المطابقة */
 export default function WarehouseTransferPage() {
+  const weights = useWeights()
   const nav = useNavigate()
   const { data: branches } = useBranches()
   const [from, setFrom] = useState('')
@@ -91,8 +93,8 @@ export default function WarehouseTransferPage() {
           {lines.map((l) => (
             <div key={l.product_id} className="flex items-center gap-2 p-3">
               <div className="min-w-0 flex-1"><div className="truncate font-semibold">{l.name}</div><div dir="ltr" className="text-start text-[11px] text-stone-400">{l.barcode}</div></div>
-              <button type="button" className="p-2" onClick={() => setLines((ls) => ls.map((x) => (x.product_id === l.product_id ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><Minus className="h-4 w-4" /></button>
-              <Input type="number" min={1} className="!w-20 text-center" value={l.qty} onChange={(e) => setLines((ls) => ls.map((x) => (x.product_id === l.product_id ? { ...x, qty: Number(e.target.value) } : x)))} />
+              <button type="button" className="p-2" onClick={() => setLines((ls) => ls.map((x) => (x.product_id === l.product_id ? { ...x, qty: x.qty > 1 ? x.qty - 1 : x.qty } : x)))}><Minus className="h-4 w-4" /></button>
+              <QtyInput id={l.product_id} className="!w-20 text-center" value={l.qty} onValue={(qty) => setLines((ls) => ls.map((x) => (x.product_id === l.product_id ? { ...x, qty } : x)))} />
               <button type="button" className="p-2" onClick={() => setLines((ls) => ls.map((x) => (x.product_id === l.product_id ? { ...x, qty: x.qty + 1 } : x)))}><Plus className="h-4 w-4" /></button>
               <button type="button" className="p-2 text-red-500" onClick={() => setLines((ls) => ls.filter((x) => x.product_id !== l.product_id))}><Trash2 className="h-4 w-4" /></button>
             </div>
@@ -100,7 +102,7 @@ export default function WarehouseTransferPage() {
         </div>
         <Field label="ملاحظة"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="flex items-center justify-between">
-          <span className="text-sm text-brand-500">إجمالي القطع: {fmtNum(lines.reduce((s, l) => s + l.qty, 0))}</span>
+          <span className="text-sm text-brand-500">إجمالي الكمية: {qtySum(weights, lines)}</span>
           <Button loading={busy} onClick={submit}><ArrowLeftRight className="h-4 w-4" /> إنشاء التحويل</Button>
         </div>
       </div>

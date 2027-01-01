@@ -26,9 +26,9 @@ export function usePosDiscountSetting() {
 
 /** الحد الأقصى المسموح للمستخدم الحالي: null = بلا سقف (مدير النظام/الإدارة الرئيسية)، 0 = لا خصم */
 export function useMaxDiscountPct(): number | null {
-  const { isTopManager } = usePermission()
+  const { can } = usePermission()
   const { data } = usePosDiscountSetting()
   if (data?.mode === 'off' || data?.mode === 'all') return 0   // يسري على الجميع
-  if (isTopManager) return null
+  if (can('discounts', 'approve')) return null
   return data?.enabled ? data.percent : 0
 }

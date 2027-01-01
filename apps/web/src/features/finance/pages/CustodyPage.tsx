@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, CheckCheck, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -42,7 +43,7 @@ export default function CustodyPage() {
       if (status !== 'all') q = q.eq('status', status)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
   const left = (c: any) => Number(c.amount) - Number(c.settled_amount) - Number(c.returned_amount)

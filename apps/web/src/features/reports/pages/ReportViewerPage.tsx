@@ -1,3 +1,4 @@
+import { qtyText, useWeights, weightsNow } from '@/hooks/useWeights'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -24,7 +25,7 @@ const show = (r: any, c: ReportCol) => {
   const v = raw(r, c)
   if (v == null || v === '') return '—'
   if (c.type === 'money') return fmtMoney(v)
-  if (c.type === 'num') return fmtNum(v)
+  if (c.type === 'num') return /qty/.test(c.key) ? qtyText(weightsNow(), r.product_id, v) : fmtNum(v)
   if (c.type === 'date') return fmtDate(v)
   if (c.type === 'datetime') return fmtDateTime(v)
   return enumAr(v)
@@ -43,6 +44,7 @@ function ReportViewer() {
   const { can, seesAllBranches, canSeeProfit } = usePermission()
   const myBranch = useAuth((s) => s.profile?.branch_id) ?? ''
   const { data: company } = useCompany()
+  useWeights() // كميات منتجات الوزن تظهر بالجرام
   const [ctx, setCtx] = useState<ReportCtx>({
     from: toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), to: toISODate(new Date()),
     branch: seesAllBranches ? '' : myBranch, supplier: '', customer: '', q: '', kind: def?.kinds?.options[0]?.[0] ?? '',

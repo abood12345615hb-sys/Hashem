@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Pencil, Plus, Power } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { employeeNames } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -51,8 +52,8 @@ export default function UsersPage() {
     queryFn: async () => {
       const [r, b, e] = await Promise.all([
         supabase.from('roles').select('id,name,code').order('name'), supabase.from('branches').select('id,name,type,is_kiosk,is_active').order('name'),
-        supabase.from('employees').select('id,full_name').eq('status', 'active').order('full_name')])
-      return { roles: r.data ?? [], branches: b.data ?? [], employees: e.data ?? [] }
+        employeeNames()])
+      return { roles: r.data ?? [], branches: b.data ?? [], employees: e.filter((x) => x.active) }
     },
   })
 

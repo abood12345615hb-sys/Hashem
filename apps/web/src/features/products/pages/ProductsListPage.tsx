@@ -1,3 +1,4 @@
+import { Qty } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,7 +9,7 @@ import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useCategories } from '@/hooks/useLookups'
-import { fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtMoney } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable, type Column } from '@/components/data/DataTable'
 import { Button } from '@/components/ui/Button'
@@ -74,7 +75,7 @@ export default function ProductsListPage() {
     { key: 'category', header: 'التصنيف', render: (p) => p.category?.name ?? '—' },
     { key: 'qty', header: 'الكمية', render: (p) => {
         const q = stock?.[p.id] ?? 0
-        return <Badge tone={q <= 0 ? 'red' : q <= Number(p.min_stock) ? 'amber' : 'green'}>{fmtNum(q)}</Badge> } },
+        return <Badge tone={q <= 0 ? 'red' : q <= Number(p.min_stock) ? 'amber' : 'green'}><Qty id={p.id} v={q} /></Badge> } },
     ...(canCost ? [{ key: 'cost_price', header: 'الشراء', render: (p: any) => fmtMoney(p.cost_price) }] : []),
     ...(canWholesale ? [{ key: 'wholesale_price', header: 'الجملة', render: (p: any) => fmtMoney(p.wholesale_price) }] : []),
     { key: 'retail_price', header: 'البيع', render: (p) => (Number(p.retail_price) > 0 ? <b>{fmtMoney(p.retail_price)}</b> : <span className="text-xs text-stone-500">بدون سعر بيع</span>) },
@@ -82,7 +83,7 @@ export default function ProductsListPage() {
     { key: '_a', header: '', className: 'text-end', render: (p) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           {can('products', 'update') && <Button size="sm" variant="ghost" title="تعديل" onClick={() => nav(`/products/${p.id}/edit`)}><Pencil className="h-4 w-4" /></Button>}
-          <Button size="sm" variant="ghost" title="طباعة الباركود" disabled={!p.barcode} onClick={() => setBarcodeFor(p)}><Barcode className="h-4 w-4" /></Button>
+          {can('products', 'print') && <Button size="sm" variant="ghost" title="طباعة الباركود" disabled={!p.barcode} onClick={() => setBarcodeFor(p)}><Barcode className="h-4 w-4" /></Button>}
           <Button size="sm" variant="ghost" title="حركة المنتج" onClick={() => nav(`/products/${p.id}/movements`)}><History className="h-4 w-4" /></Button>
           {can('products', 'delete') && <Button size="sm" variant="ghost" title="حذف" onClick={async () => {
             if (!window.confirm(`حذف «${p.name}» نهائياً؟`)) return
@@ -98,7 +99,7 @@ export default function ProductsListPage() {
     <>
       <PageHeader title="المنتجات" subtitle="إدارة منتجات هاشم للطيب والعطور"
         actions={<>
-          <Button variant="secondary" disabled={!data?.length} onClick={() => setBulkBarcode(data ?? [])}><Barcode className="h-4 w-4" /> طباعة باركود الكل{category ? ' (التصنيف المختار)' : ''}</Button>
+          {can('products', 'print') && <Button variant="secondary" disabled={!data?.length} onClick={() => setBulkBarcode(data ?? [])}><Barcode className="h-4 w-4" /> طباعة باركود الكل{category ? ' (التصنيف المختار)' : ''}</Button>}
           {can('products', 'create') && <Link to="/products/new"><Button><Plus className="h-4 w-4" /> إضافة منتج</Button></Link>}
         </>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_220px]">

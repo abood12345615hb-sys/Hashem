@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calculator, CheckCheck, FilePlus2, Printer, Wallet } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -48,7 +49,7 @@ export default function PayrollPage() {
     queryFn: async () => {
       const { data, error } = await supabase.from('payrolls').select('*, employee:employees(full_name,job_title), branch:branches(name)').eq('period_id', periodId).order('created_at')
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
   const { data: employees } = useActiveEmployees()

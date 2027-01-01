@@ -1,6 +1,7 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Printer } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
@@ -65,7 +66,7 @@ export default function ChartOfAccountsPage() {
     <>
       <PageHeader title="الدليل المحاسبي" subtitle="شجرة الحسابات وإعدادات الترحيل التلقائي"
         actions={<>
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /> طباعة</Button>
+          <PrintButton module="accounting">طباعة</PrintButton>
           {can('accounting', 'create') && <Button onClick={() => openForm()}><Plus className="h-4 w-4" /> حساب جديد</Button>}
         </>} />
       <Tabs tabs={[['tree', 'شجرة الحسابات'], ['map', 'إعدادات الترحيل']] as const} value={tab} onChange={setTab} />

@@ -4,18 +4,17 @@ import { usePermission } from '@/hooks/usePermission'
 import { ShieldAlert } from 'lucide-react'
 import { AppShellSkeleton } from '@/components/ui/Skeleton'
 import { DeviceGate } from './DeviceGate'
-import { IdleLogout } from '@/components/shared/IdleLogout'
 
 /** حماية المسارات: تسجيل الدخول أولاً، ثم صلاحية القسم (module/action) */
-export function ProtectedRoute({ module, action = 'view', allBranches, roles }: { module?: string; action?: string; allBranches?: boolean; roles?: string[] }) {
+export function ProtectedRoute({ module, anyOf, action = 'view', allBranches }: { module?: string; anyOf?: string[]; action?: string; allBranches?: boolean }) {
   const { session, loading, profile, deviceStatus } = useAuth()
-  const { can, seesAllBranches, role } = usePermission()
+  const { can, seesAllBranches } = usePermission()
   const loc = useLocation()
 
   if (loading) return <AppShellSkeleton />
   if (!session || !profile) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (deviceStatus === 'pending' || deviceStatus === 'blocked') return <DeviceGate status={deviceStatus} />
-  if ((module && !can(module, action)) || (allBranches && !seesAllBranches) || (roles && !roles.includes(role))) {
+  if ((module && !can(module, action)) || (anyOf && !anyOf.some((m) => can(m, action))) || (allBranches && !seesAllBranches)) {
     return (
       <div className="card mx-auto mt-16 max-w-md p-10 text-center">
         <ShieldAlert className="mx-auto mb-3 h-12 w-12 text-red-400" />
@@ -23,5 +22,5 @@ export function ProtectedRoute({ module, action = 'view', allBranches, roles }: 
       </div>
     )
   }
-  return <><IdleLogout /><Outlet /></>
+  return <Outlet />
 }

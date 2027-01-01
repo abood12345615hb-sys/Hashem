@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, Building2, Calculator, Coins, Database, FileText, Printer, Ruler, Save, ShieldCheck, Tags, Warehouse } from 'lucide-react'
+import { BellRing, Building2, Calculator, Clock, Coins, Database, FileText, Printer, Ruler, Save, ShieldCheck, Tags, Warehouse } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
@@ -23,7 +23,7 @@ import { IDLE_KEY, type IdleSetting } from '@/components/shared/IdleLogout'
 import { prepareUpload } from '@/lib/compress'
 
 const TABS = [
-  { k: 'company', l: 'بيانات الشركة', i: Building2 }, { k: 'invoice', l: 'الفواتير والطباعة', i: Printer }, { k: 'commission', l: 'العمولات', i: Calculator },
+  { k: 'company', l: 'بيانات الشركة', i: Building2 }, { k: 'invoice', l: 'الفواتير والطباعة', i: Printer }, { k: 'commission', l: 'العمولات', i: Calculator }, { k: 'hours', l: 'الدوام الرسمي', i: Clock },
   { k: 'inventory', l: 'المخزون والبيع', i: Warehouse }, { k: 'taxes', l: 'الضرائب', i: FileText }, { k: 'payments', l: 'طرق الدفع', i: Coins },
   { k: 'units', l: 'الوحدات', i: Ruler }, { k: 'categories', l: 'التصنيفات', i: Tags }, { k: 'backup', l: 'النسخ الاحتياطي', i: Database }, { k: 'security', l: 'الأمان والخمول', i: ShieldCheck },
   // لمدير النظام فقط
@@ -53,6 +53,7 @@ export default function SettingsPage() {
           {tab === 'company' && <CompanyTab canEdit={canEdit} />}
           {tab === 'invoice' && <InvoiceTab canEdit={canEdit} />}
           {tab === 'commission' && <CommissionTab canEdit={canEdit} />}
+          {tab === 'hours' && <WorkHoursTab canEdit={canEdit} />}
           {tab === 'inventory' && <InventoryTab canEdit={canEdit} />}
           {tab === 'taxes' && <div className="space-y-5"><PosTaxCard /><TaxModeCard /><TaxesPage /></div>}
           {tab === 'payments' && <PaymentMethodsPage />}
@@ -70,19 +71,16 @@ export default function SettingsPage() {
 function CompanyTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient()
   const { data, isLoading } = useCompany()
-  const [f, setF] = useState<any>({
-    name: '', name_en: '', tax_number: '', phone: '', mobile: '', address: '', invoice_footer: '', logo_url: '',
-    commercial_register: '', po_box: '', postal_code: '', social_handle: '', qr_store_url: '', qr_social_url: '', return_policy_text: '',
-  })
+  const [f, setF] = useState<any>({ name: '', phone: '', mobile: '', invoice_footer: '', logo_url: '', return_policy_text: '' })
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (data) setF({ ...f, ...data }) }, [data]) // eslint-disable-line
 
   /** يحفظ الشعار في جدول company_profile فوراً (لا ينتظر زر «حفظ») ليظهر في كل أجزاء النظام وشاشة الدخول وعلى كل الأجهزة */
   const persistLogo = async (url: string | null) => {
     const res = data?.id
-      ? await supabase.from('company_profile').update({ logo_url: url }).eq('id', data.id)
-      : await supabase.from('company_profile').insert({ name: f.name || 'هاشم للطيب والعطور', logo_url: url })
-    if (res.error) { toast.error(errMsg(res.error)); return false }
+      ? await supabase.from('company_profile').update({ logo_url: url }).eq('id', data.id).select('id')
+      : await supabase.from('company_profile').insert({ name: f.name || 'هاشم للطيب والعطور', logo_url: url }).select('id')
+    if (res.error || !res.data?.length) { toast.error(errMsg(res.error ?? new Error('FORBIDDEN'))); return false }
     setF((s: any) => ({ ...s, logo_url: url ?? '' }))
     saveBrandingCache({ name: f.name || data?.name, logo_url: url })
     ;['company', 'branding'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
@@ -99,15 +97,12 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
   const save = async () => {
     setBusy(true)
     const payload = {
-      name: f.name, name_en: f.name_en || null, tax_number: f.tax_number || null, phone: f.phone || null, mobile: f.mobile || null,
-      address: f.address || null, invoice_footer: f.invoice_footer || null, logo_url: f.logo_url || null,
-      commercial_register: f.commercial_register || null, po_box: f.po_box || null, postal_code: f.postal_code || null,
-      social_handle: f.social_handle || null, qr_store_url: f.qr_store_url || null, qr_social_url: f.qr_social_url || null,
-      return_policy_text: f.return_policy_text || null,
+      name: f.name, phone: f.phone || null, mobile: f.mobile || null, logo_url: f.logo_url || null,
+      invoice_footer: f.invoice_footer || null, return_policy_text: f.return_policy_text || null,
     }
-    const res = data?.id ? await supabase.from('company_profile').update(payload).eq('id', data.id) : await supabase.from('company_profile').insert(payload)
+    const res = data?.id ? await supabase.from('company_profile').update(payload).eq('id', data.id).select('id') : await supabase.from('company_profile').insert(payload).select('id')
     setBusy(false)
-    if (res.error) return toast.error(errMsg(res.error))
+    if (res.error || !res.data?.length) return toast.error(errMsg(res.error ?? new Error('FORBIDDEN')))
     toast.success('تم الحفظ'); saveBrandingCache({ name: f.name, logo_url: f.logo_url || null }); qc.invalidateQueries({ queryKey: ['company'] }); qc.invalidateQueries({ queryKey: ['branding'] })
   }
   if (isLoading) return <FormCardSkeleton fields={6} />
@@ -116,26 +111,18 @@ function CompanyTab({ canEdit }: { canEdit: boolean }) {
       <h3 className="font-bold text-brand-800">بيانات الشركة</h3>
       {canEdit
         ? <div className="space-y-2">
-            <DropZone accept="image/*" label="شعار الشركة" hint="يُحفظ فور الرفع ويظهر في الفواتير والتقارير والقائمة الجانبية وشاشة الدخول" previewUrl={f.logo_url} onChange={(file) => file && upload(file)} compact />
+            <DropZone accept="image/*" label="شعار الشركة" hint="يُحفظ فور الرفع ويظهر في القائمة الجانبية وشاشة الدخول والسندات والتقارير. فاتورة البيع بترويسة التصميم الثابتة" previewUrl={f.logo_url} onChange={(file) => file && upload(file)} compact />
             {f.logo_url && <Button variant="ghost" size="sm" onClick={removeLogo}>إزالة الشعار</Button>}
           </div>
         : (f.logo_url && <img src={f.logo_url} className="h-20 rounded-2xl border border-cream-300 bg-surface object-contain p-2" alt="" />)}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="اسم الشركة (التجاري)" hint="يظهر على الفاتورة واسم المستلم عند التحويل"><Input disabled={!canEdit} value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="الاسم الرسمي (إنجليزي)"><Input disabled={!canEdit} dir="ltr" value={f.name_en ?? ''} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>
-        <Field label="الرقم الضريبي"><Input disabled={!canEdit} dir="ltr" value={f.tax_number ?? ''} onChange={(e) => setF({ ...f, tax_number: e.target.value })} /></Field>
-        <Field label="السجل التجاري"><Input disabled={!canEdit} dir="ltr" value={f.commercial_register ?? ''} onChange={(e) => setF({ ...f, commercial_register: e.target.value })} /></Field>
-        <Field label="الجوال (يظهر كمستلم للتحويل)"><Input disabled={!canEdit} dir="ltr" value={f.mobile ?? ''} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></Field>
-        <Field label="هاتف إضافي"><Input disabled={!canEdit} dir="ltr" value={f.phone ?? ''} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
-        <Field label="ص.ب"><Input disabled={!canEdit} dir="ltr" value={f.po_box ?? ''} onChange={(e) => setF({ ...f, po_box: e.target.value })} /></Field>
-        <Field label="الرمز البريدي"><Input disabled={!canEdit} dir="ltr" value={f.postal_code ?? ''} onChange={(e) => setF({ ...f, postal_code: e.target.value })} /></Field>
-        <Field label="العنوان" className="sm:col-span-2"><Input disabled={!canEdit} value={f.address ?? ''} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
-        <Field label="معرّف التواصل الاجتماعي" hint="مثال: hashem_lelteep"><Input disabled={!canEdit} dir="ltr" value={f.social_handle ?? ''} onChange={(e) => setF({ ...f, social_handle: e.target.value })} /></Field>
-        <Field label="رابط باركود المتجر الإلكتروني"><Input disabled={!canEdit} dir="ltr" value={f.qr_store_url ?? ''} onChange={(e) => setF({ ...f, qr_store_url: e.target.value })} /></Field>
-        <Field label="رابط باركود مواقع التواصل" className="sm:col-span-2"><Input disabled={!canEdit} dir="ltr" value={f.qr_social_url ?? ''} onChange={(e) => setF({ ...f, qr_social_url: e.target.value })} /></Field>
-        <Field label="سياسة الاستبدال (تُطبع على الفاتورة)" className="sm:col-span-2"><Textarea disabled={!canEdit} value={f.return_policy_text ?? ''} onChange={(e) => setF({ ...f, return_policy_text: e.target.value })} /></Field>
-        <Field label="نص أسفل الفاتورة" className="sm:col-span-2"><Textarea disabled={!canEdit} value={f.invoice_footer ?? ''} onChange={(e) => setF({ ...f, invoice_footer: e.target.value })} /></Field>
+        <Field label="اسم الشركة (التجاري)" hint="يظهر في النظام والتقارير، واسم المستلم عند الدفع بالتحويل" className="sm:col-span-2"><Input disabled={!canEdit} value={f.name ?? ''} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="الجوال" hint="يظهر للكاشير كرقم المستلم عند الدفع بالتحويل"><Input disabled={!canEdit} dir="ltr" value={f.mobile ?? ''} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></Field>
+        <Field label="هاتف بديل" hint="يُستخدم للتحويل إن كان الجوال فارغاً"><Input disabled={!canEdit} dir="ltr" value={f.phone ?? ''} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label="سياسة الاستبدال" hint="تُطبع أسفل الفاتورة إن كُتبت" className="sm:col-span-2"><Textarea disabled={!canEdit} value={f.return_policy_text ?? ''} onChange={(e) => setF({ ...f, return_policy_text: e.target.value })} /></Field>
+        <Field label="نص أسفل فاتورة A4" hint="الفاتورة الحرارية 80 مم تحمل عبارة الشكر المرسومة في تصميمها" className="sm:col-span-2"><Textarea disabled={!canEdit} value={f.invoice_footer ?? ''} onChange={(e) => setF({ ...f, invoice_footer: e.target.value })} /></Field>
       </div>
+      <div className="rounded-xl bg-cream-100 p-3 text-xs text-brand-500">تصميم الفاتورة ثابت: الشعار والاسم الرسمي والسجل التجاري والهواتف وحسابات التواصل مرسومة فيه ولا تتغير من هذه الشاشة.</div>
       {canEdit && <Button loading={busy} onClick={save}><Save className="h-4 w-4" /> حفظ</Button>}
     </div>
   )
@@ -181,6 +168,25 @@ function CommissionTab({ canEdit }: { canEdit: boolean }) {
           <option value="net_sales">صافي المبيعات (بعد الخصم والمرتجعات، بدون الضريبة)</option><option value="total">إجمالي الفواتير شاملاً الضريبة (بعد المرتجعات)</option></Select>
       </Field>
       <p className="text-xs text-brand-300">نسبة العمولة تُحدَّد لكل موظف من صفحة الموظفين، وتُحتسب شهرياً من صفحة العمولات أو عند حساب الرواتب.</p>
+    </SettingCard>
+  )
+}
+
+/** بداية الدوام وساعاته: يُحسب منها التأخير والوقت الإضافي عند تسجيل الحضور والانصراف */
+function WorkHoursTab({ canEdit }: { canEdit: boolean }) {
+  const start = useSettingForm<{ value: string }>('hr.work_start', { value: '09:00' })
+  const hours = useSettingForm<{ value: number }>('hr.work_hours', { value: 8 })
+  const save = async () => {
+    const h = Number(hours.v.value)
+    if (!start.v.value || !(h >= 1 && h <= 24)) return toast.error('أدخل وقت البداية وعدد ساعات من 1 إلى 24')
+    await start.save(); await hours.save()
+  }
+  return (
+    <SettingCard title="الدوام الرسمي" canEdit={canEdit} busy={start.busy || hours.busy} loading={start.loading || hours.loading} onSave={save}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="بداية الدوام" hint="يُسجَّل «متأخر» بعدها بأكثر من 10 دقائق"><Input type="time" disabled={!canEdit} value={String(start.v.value).slice(0, 5)} onChange={(e) => start.setV({ value: e.target.value })} /></Field>
+        <Field label="ساعات الدوام اليومية" hint="ما زاد عنها يُحسب وقتاً إضافياً"><Input type="number" min={1} max={24} step={0.5} dir="ltr" disabled={!canEdit} value={hours.v.value} onChange={(e) => hours.setV({ value: Number(e.target.value) })} /></Field>
+      </div>
     </SettingCard>
   )
 }
@@ -393,12 +399,12 @@ function PosDiscountCard() {
 function IdleLogoutCard() {
   const isAdmin = useAuth((s) => s.profile?.role.code === 'super_admin')
   const qc = useQueryClient()
-  const { v, setV, save, busy, loading } = useSettingForm<IdleSetting>(IDLE_KEY, { enabled: false, minutes: 30 })
+  const { v, setV, save, busy, loading } = useSettingForm<IdleSetting>(IDLE_KEY, { enabled: false, minutes: 30, pos: true })
   const minutes = Number(v.minutes)
   const onSave = async () => {
     if (v.enabled && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) return toast.error('المدة رقم صحيح من 1 إلى 1440 دقيقة')
     await save()
-    try { localStorage.setItem('hashim.idle_cfg', JSON.stringify({ enabled: !!v.enabled, minutes: minutes || 30 })) } catch { /* ignore */ }
+    try { localStorage.setItem('hashim.idle_cfg', JSON.stringify({ enabled: !!v.enabled, minutes: minutes || 30, pos: v.pos !== false })) } catch { /* ignore */ }
     qc.invalidateQueries({ queryKey: ['setting', IDLE_KEY] })
   }
   return (
@@ -411,10 +417,15 @@ function IdleLogoutCard() {
         <Input type="number" inputMode="numeric" min={1} max={1440} step={1} dir="ltr" className="!w-32" disabled={!isAdmin || !v.enabled}
           value={v.minutes || ''} onChange={(e) => setV({ ...v, minutes: Number(e.target.value) })} />
       </Field>
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" disabled={!isAdmin || !v.enabled} checked={v.pos !== false} onChange={(e) => setV({ ...v, pos: e.target.checked })} />
+        <span><b>يشمل شاشات نقاط البيع</b><span className="block text-xs text-brand-300">أزل العلامة ليبقى الكاشير داخل شاشة نقطة البيع مهما طال التوقف. بقية الشاشات لا تتأثر.</span></span>
+      </label>
       <div className="rounded-xl bg-cream-100 p-3 text-xs text-brand-500">
-        • يسري على جميع المستخدمين حتى مدير النظام، في كل الأجهزة.<br />
+        • يسري على جميع المستخدمين حتى مدير النظام، في كل الأجهزة، ويشمل إغلاق التطبيق وفتحه بعد انتهاء المدة.<br />
         • قبل الخروج بـ 30 ثانية يظهر تنبيه، وأي حركة تُلغي الخروج.<br />
-        • في نقطة البيع: احرص أن تكون المدة أطول من فترات التوقف المعتادة حتى لا تُقطع عملية بيع.{isAdmin ? '' : <><br />التغيير متاح لمدير النظام فقط.</>}
+        • إن شملت نقاط البيع فاختر مدة أطول من فترات التوقف المعتادة حتى لا تُقطع عملية بيع.<br />
+        • يصل التغيير إلى الأجهزة المفتوحة خلال دقيقتين.{isAdmin ? '' : <><br />التغيير متاح لمدير النظام فقط.</>}
       </div>
     </SettingCard>
   )

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, LogIn, LogOut, Pencil } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { employeeNames } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -42,11 +43,7 @@ export default function AttendancePage() {
 
   const { data: emps } = useQuery({
     queryKey: ['attendance-emps', branch], enabled: manager,
-    queryFn: async () => {
-      let q = supabase.from('employees').select('id,full_name,branch_id,branch:branches!branch_id(name)').eq('status', 'active').order('full_name')
-      if (branch) q = q.eq('branch_id', branch)
-      return (await q).data ?? []
-    },
+    queryFn: async () => (await employeeNames()).filter((e) => e.active && (!branch || e.branch_id === branch)).map((e) => ({ ...e, branch: { name: e.branch_name } })),
   })
   const { data: dayRows, isLoading } = useQuery({
     queryKey: ['attendance', 'day', day, branch], enabled: manager,
@@ -98,6 +95,7 @@ export default function AttendancePage() {
             {today?.check_in ? <><LogOut className="h-5 w-5" /> تسجيل الانصراف</> : <><LogIn className="h-5 w-5" /> تسجيل الحضور</>}</Button>}
         </div>
       )}
+      {!employeeId && <div className="card mb-5 p-4 text-center text-sm text-brand-400">حسابك غير مرتبط بملف موظف، فلا يمكنك تسجيل حضورك. اطلب من الإدارة ربطه من شاشة المستخدمين.</div>}
       {manager && <>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="w-44" />
@@ -113,7 +111,6 @@ export default function AttendancePage() {
         </div>
         <DataTable columns={cols} rows={shownRows} loading={isLoading} empty={q ? 'لا يوجد موظف بهذا الاسم' : 'لا يوجد موظفون'} />
       </>}
-      {!manager && !employeeId && <div className="card p-8 text-center text-brand-400">حسابك غير مرتبط بموظف</div>}
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title={`حضور ${edit?.name ?? ''} — ${day}`}
         footer={<><Button variant="secondary" onClick={() => setEdit(null)}>إلغاء</Button><Button loading={busy} onClick={saveEdit}>حفظ</Button></>}>

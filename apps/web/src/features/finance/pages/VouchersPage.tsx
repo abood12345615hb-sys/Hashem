@@ -1,7 +1,9 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Plus, Printer } from 'lucide-react'
+import { Ban, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -73,7 +75,7 @@ export default function VouchersPage() {
       if (branch) q = q.eq('branch_id', branch)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
   const total = (data ?? []).filter((r: any) => r.status === 'posted').reduce((s: number, r: any) => s + Number(r.amount), 0)
@@ -167,7 +169,7 @@ export default function VouchersPage() {
       <Modal open={!!view} onClose={() => setView(null)} title={`${view?.voucher_type === 'receipt' ? 'سند قبض' : 'سند صرف'} ${view?.voucher_no ?? ''}`}
         footer={<>
           {view?.status === 'posted' && !view?.linked_table && can('vouchers', 'cancel') && <Button variant="danger" onClick={() => cancel(view)}><Ban className="h-4 w-4" /> إلغاء السند</Button>}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /> طباعة</Button>
+          <PrintButton module="vouchers">طباعة</PrintButton>
         </>}>
         {view && (
           <div id="report-print" className="space-y-3 text-sm">

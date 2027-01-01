@@ -92,7 +92,14 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
       <div className="mb-4 rounded-xl bg-brand-50 p-4 text-center">
         <div className="text-xs text-stone-500">المطلوب</div>
         <div className="text-3xl font-bold text-brand-700">{fmtMoney(total)}</div>
-        {tax > 0
+        {creditTax > 0 && (
+          <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+            <div className="flex justify-between"><span>الضريبة المحتسبة على الآجل ({fmtNum(taxRate)}%)</span><b>{fmtMoney(creditTax)}</b></div>
+            <div className="flex justify-between"><span>الآجل مع الضريبة</span><b>{fmtMoney(round2(remaining + creditTax))}</b></div>
+            <div className="mt-0.5 text-start text-xs">للعرض على الجهاز فقط — لا تُطبع في الفاتورة</div>
+          </div>
+        )}
+        {creditTax > 0 && !(tax > 0) ? null : tax > 0
           ? <div className="mt-1 text-xs text-stone-600"><span>{fmtMoney(net)}</span> + <span>ضريبة</span> {fmtNum(taxRate)}% <b>{fmtMoney(tax)}</b></div>
           : taxRate > 0 && <div className="mt-1 text-xs text-stone-500">{taxTypes.includes('transfer') ? 'بدون ضريبة — تُضاف عند الدفع بالشبكة أو التحويل' : taxTypes.includes('cash') ? 'بدون ضريبة — تُضاف عند الدفع بالشبكة أو نقداً' : 'بدون ضريبة — تُضاف عند الدفع بالشبكة فقط'}</div>}
       </div>
@@ -118,7 +125,7 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
               {methods?.map((m) => <option key={m.id} value={m.id}>{m.name}{isForeign(m.currency_code) ? ` (${m.currency_code})` : ''}</option>)}
               {creditCfg?.value !== false && (isCredit(l) || !lines.some(isCredit)) && <option value={CREDIT}>آجل</option>}
             </Select>
-            {isCredit(l) ? <div className="col-span-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">على العميل <b>{fmtMoney(Math.max(remaining, 0))}</b>{creditTax > 0 && <div className="text-xs">+ {fmtMoney(creditTax)} ضريبة تُضاف عند التحصيل</div>}</div>
+            {isCredit(l) ? <div className="col-span-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">على العميل <b>{fmtMoney(Math.max(remaining, 0))}</b></div>
             : curOf(l.payment_method_id) ? <>
               <Input type="number" min={0} step="any" placeholder={`المبلغ ${byCode(curOf(l.payment_method_id))?.symbol ?? ''}`} value={l.amount_fc || ''}
                 onChange={(e) => setLines(lines.map((x, k) => (k === i ? withFc(x, Number(e.target.value)) : x)))} />
@@ -152,7 +159,6 @@ export function PaymentDialog({ net, taxRate, taxTypes, onClose, onConfirm, busy
         {lines.filter((l) => l.amount_fc && l.currency_code).map((l, k) => <div key={k} className="flex justify-between text-xs text-brand-500"><span>منها بعملة أجنبية</span><span>{fmtFc(l.amount_fc!, byCode(l.currency_code)?.symbol ?? l.currency_code!, byCode(l.currency_code)?.decimals)}</span></div>)}
         <div className="flex justify-between text-emerald-700"><span>الباقي للعميل</span><b>{fmtMoney(change)}</b></div>
         {remaining > 0 && <div className="flex justify-between text-red-600"><span>المتبقي (آجل)</span><b>{fmtMoney(remaining)}</b></div>}
-        {creditTax > 0 && <div className="flex justify-between text-amber-700"><span>المطلوب عند التحصيل (مع الضريبة)</span><b>{fmtMoney(round2(remaining + creditTax))}</b></div>}
         {creditBlocked && <div className="text-red-600">البيع الآجل غير مسموح — يجب سداد كامل المبلغ</div>}
         {overpaid && <div className="text-red-600">المبلغ أكبر من الإجمالي — اجعل الزيادة في خانة «المستلم» فقط</div>}
       </div>

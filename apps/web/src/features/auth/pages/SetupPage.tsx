@@ -1,3 +1,4 @@
+import { ServerOffline } from '@/components/shared/ServerOffline'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ShieldCheck } from 'lucide-react'
@@ -11,7 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 /** الإعداد الأول: إنشاء أول مدير للنظام (يعمل مرة واحدة فقط) */
 export default function SetupPage() {
   const nav = useNavigate()
-  const { data: needs, isLoading, error } = useNeedsSetup()
+  const { data: needs, isLoading, error, refetch, isFetching } = useNeedsSetup()
   const [f, setF] = useState({ full_name: '', username: '', password: '', confirm: '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -39,7 +40,7 @@ export default function SetupPage() {
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-800 text-gold-300"><ShieldCheck className="h-6 w-6" /></div>
         <div><h2 className="text-xl font-bold text-brand-800">الإعداد الأول للنظام</h2><p className="text-sm text-brand-400">أنشئ حساب مدير النظام (يظهر هذا مرة واحدة فقط)</p></div>
       </div>
-      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">تعذر الاتصال بقاعدة البيانات: تأكد من تشغيل ملفات SQL ومن صحة مفاتيح .env.</div>}
+      {error && <ServerOffline onRetry={() => void refetch()} busy={isFetching} />}
       <Field label="الاسم الكامل"><Input value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} required /></Field>
       <Field label="اسم المستخدم" hint="حروف إنجليزية بدون مسافات، مثال: admin"><Input dir="ltr" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required /></Field>
       <div className="grid gap-4 sm:grid-cols-2">

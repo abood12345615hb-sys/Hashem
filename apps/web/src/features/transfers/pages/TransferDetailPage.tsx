@@ -1,3 +1,5 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
+import { qtyText, useWeights } from '@/hooks/useWeights'
 import { useRun } from '@/hooks/useRun'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -8,7 +10,7 @@ import { toast } from '@/store/toast.store'
 import { askConfirm } from '@/store/confirm.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtDateTime, fmtMoney } from '@/lib/formatters'
 import { TRANSFER_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/ui/Badge'
@@ -18,6 +20,7 @@ import { ScanButton } from '@/components/shared/ScanButton'
 import { DetailSkeleton } from '@/components/ui/Skeleton'
 
 export default function TransferDetailPage() {
+  const weights = useWeights()
   const exec = useRun()
   const { id } = useParams()
   const qc = useQueryClient()
@@ -66,7 +69,7 @@ export default function TransferDetailPage() {
   }
   const canTransit = can('transfers', 'update') && t.status === 'issued' && (seesAllBranches || myBranch === t.from_branch_id)
   // الاستلام: مدير الفرع (فرعه وبوثاته) أو مدير المخزن فقط — لا مدير النظام ولا الإدارة الرئيسية
-  const canReceive = can('transfers', 'update') && ['issued', 'in_transit'].includes(t.status) && canReceiveTransfers
+  const canReceive = ['issued', 'in_transit'].includes(t.status) && canReceiveTransfers
     && (role === 'warehouse_manager' || myBranch === t.to_branch_id || myBranch === t.to_b?.parent_branch_id)
   const receiving = canReceive
   const allChecked = t.items.every((i: any) => touched[i.id])
@@ -78,7 +81,7 @@ export default function TransferDetailPage() {
     const it = t.items.find((i: any) => i.product?.barcode === code || i.product?.sku === code)
     if (!it) return toast.error('هذا الباركود ليس ضمن أصناف هذا التحويل')
     const cur = received[it.id] ?? 0
-    if (cur >= Number(it.qty_sent)) return toast.error(`«${it.product?.name}» مكتمل: المرسل ${fmtNum(it.qty_sent)}`)
+    if (cur >= Number(it.qty_sent)) return toast.error(`«${it.product?.name}» مكتمل: المرسل ${qtyText(weights, it.product_id, it.qty_sent)}`)
     setReceived((r) => ({ ...r, [it.id]: cur + 1 }))
     setTouched((x) => ({ ...x, [it.id]: true }))
     setScan('')
@@ -129,11 +132,11 @@ export default function TransferDetailPage() {
               return (
                 <tr key={i.id}>
                   <td className="px-3 py-2.5 font-semibold">{receiving && touched[i.id] && <span className="me-1 text-emerald-600">✓</span>}{i.product?.name}{i.lot_price != null && can('pricing', 'view') && <div className="text-[11px] font-normal text-gold-700">دفعة بسعر شراء {fmtMoney(i.lot_price)}</div>}</td>
-                  <td className="px-3">{fmtNum(i.qty_sent)}</td>
+                  <td className="px-3"><Qty id={i.product_id} v={i.qty_sent} /></td>
                   <td className="px-3">{receiving
-                    ? <Input type="number" min={0} max={Number(i.qty_sent)} step="any" className="!w-24" value={received[i.id] ?? 0} onChange={(e) => { setReceived({ ...received, [i.id]: Math.max(0, Math.min(Number(e.target.value), Number(i.qty_sent))) }); setTouched({ ...touched, [i.id]: true }) }} />
-                    : (i.qty_received == null ? '—' : fmtNum(i.qty_received))}</td>
-                  <td className={`px-3 font-semibold ${diff !== 0 && (receiving || i.qty_received != null) ? 'text-red-600' : 'text-stone-400'}`}>{receiving || i.qty_received != null ? fmtNum(diff) : '—'}</td>
+                    ? <QtyInput id={i.product_id} max={Number(i.qty_sent)} className="!w-24" value={received[i.id] ?? 0} onValue={(v) => { setReceived({ ...received, [i.id]: Math.max(0, v) }); setTouched({ ...touched, [i.id]: true }) }} />
+                    : (i.qty_received == null ? '—' : <Qty id={i.product_id} v={i.qty_received} />)}</td>
+                  <td className={`px-3 font-semibold ${diff !== 0 && (receiving || i.qty_received != null) ? 'text-red-600' : 'text-stone-400'}`}>{receiving || i.qty_received != null ? <Qty id={i.product_id} v={diff} /> : '—'}</td>
                   <td className="px-3">{fmtMoney(i.wholesale_price)}</td>
                   <td className="px-3">{receiving && diff !== 0
                     ? <Input placeholder="سبب الاختلاف" value={notes[i.id] ?? ''} onChange={(e) => setNotes({ ...notes, [i.id]: e.target.value })} />

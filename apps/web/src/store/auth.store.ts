@@ -26,12 +26,16 @@ interface AuthState {
   registerSession: (event: 'login' | 'resume') => Promise<void>
   init: () => Promise<void>
   signIn: (identifier: string, password: string, expectedRole?: string) => Promise<void>
-  signOut: () => Promise<void>
+  /** idle: خروج تلقائي لعدم النشاط — من هذا الجهاز فقط، وتبقى إشعارات صاحبه تصل إليه */
+  signOut: (idle?: boolean) => Promise<void>
   can: (module: string, action?: string) => boolean
 }
 
 // اسم المستخدم/الهاتف يتحول إلى بريد داخلي (انظر ملاحظة ملف SQL)
 const toEmail = (id: string) => (id.includes('@') ? id.trim() : `${id.trim().toLowerCase()}@hashim.local`)
+
+/** وقت آخر حركة للمستخدم على هذا الجهاز (يقرؤه IdleLogout) */
+export const ACTIVITY_KEY = 'hashim.last_activity'
 
 let initialized = false
 
@@ -117,13 +121,33 @@ export const useAuth = create<AuthState>((set, get) => ({
       set({ loading: false })
     }
 
+    // الصلاحيات التي تغيّرها الإدارة تصل للأجهزة المفتوحة عند العودة للبرنامج (كل دقيقتين على الأكثر) دون إعادة الدخول
+    let checked = Date.now()
+    const recheck = async () => {
+      const uid = get().session?.user.id
+      if (!uid || !navigator.onLine || Date.now() - checked < 120_000) return
+      checked = Date.now()
+      try {
+        const r = await loadProfileRemote(uid)
+        const now = get()
+        if (now.session?.user.id !== uid) return
+        const key = (p: Profile | null, s: Set<string>) => JSON.stringify([p, [...s].sort()])
+        if (key(r.profile, r.permissions) === key(now.profile, now.permissions)) return
+        try { localStorage.setItem(PKEY(uid), JSON.stringify({ profile: r.profile, perms: [...r.permissions] })) } catch { /* ممتلئ */ }
+        set({ profile: r.profile, permissions: r.permissions })
+      } catch { /* دون اتصال: تبقى النسخة الحالية، والخادم يفرض الصلاحيات دائماً */ }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void recheck() })
+    window.addEventListener('focus', () => void recheck())
+
     supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_OUT') set({ session: null, profile: null, permissions: new Set(), deviceStatus: null })
-      else if (event === 'TOKEN_REFRESHED' && session) set({ session })
+      else if (event === 'TOKEN_REFRESHED' && session) { set({ session }); setTimeout(() => void recheck(), 0) }
     })
   },
 
   signIn: async (identifier, password, expectedRole) => {
+    try { localStorage.setItem(ACTIVITY_KEY, String(Date.now())) } catch { /* ignore */ }
     const { data, error } = await supabase.auth.signInWithPassword({ email: toEmail(identifier), password })
     if (error) throw error
     try {
@@ -140,13 +164,16 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
   },
 
-  signOut: async () => {
+  signOut: async (idle = false) => {
     const uid = get().session?.user.id
     if (uid) try { localStorage.removeItem(PKEY(uid)) } catch { /* */ }
-    try { await supabase.rpc('fn_log_event', { p_action: 'logout', p_module: 'security' }) } catch { /* دون اتصال */ }
+    const soon = <T,>(p: PromiseLike<T>) => Promise.race([p, new Promise<void>((r) => setTimeout(r, 3000))])   // شبكة بطيئة لا تُبقي الشاشة مفتوحة
+    try { await soon(supabase.rpc('fn_log_event', { p_action: 'logout', p_module: 'security' })) } catch { /* دون اتصال */ }
     // هذا الجهاز لا يستقبل إشعارات حساب خرج منه
-    try { const { disablePush } = await import('@/lib/push'); await disablePush(false) } catch { /* */ }
-    await supabase.auth.signOut()
+    if (!idle) try { const { disablePush } = await import('@/lib/push'); await soon(disablePush(false)) } catch { /* */ }
+    // local يمحو الجلسة من الجهاز حتى دون اتصال، ولا يُخرج المستخدم من أجهزته الأخرى
+    const { error } = idle ? { error: true } : await supabase.auth.signOut()
+    if (error) await soon(supabase.auth.signOut({ scope: 'local' }))
     set({ session: null, profile: null, permissions: new Set(), deviceStatus: null })
   },
 

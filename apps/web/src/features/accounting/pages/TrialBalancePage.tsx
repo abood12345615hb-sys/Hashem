@@ -1,6 +1,6 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Printer } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { usePermission } from '@/hooks/usePermission'
@@ -41,7 +41,7 @@ export default function TrialBalancePage() {
       <PageHeader title="ميزان المراجعة" subtitle="أرصدة كل الحسابات وحركتها خلال الفترة"
         actions={<>
           <PeriodBar from={from} to={to} branch={branch} onFrom={setFrom} onTo={setTo} onBranch={setBranch} showBranch={seesAllBranches} />
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       {isLoading ? <TableSkeleton rows={10} cols={7} /> : (
         <div className="card fade-up overflow-x-auto">

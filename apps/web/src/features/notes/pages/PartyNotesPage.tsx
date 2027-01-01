@@ -1,6 +1,7 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Plus, Printer } from 'lucide-react'
+import { Ban, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
@@ -144,7 +145,7 @@ export default function PartyNotesPage() {
       <Modal open={!!view} onClose={() => setView(null)} title={`${view ? KIND[`${view.party_type}:${view.note_type}`]?.label : ''} ${view?.note_no ?? ''}`}
         footer={<>
           {view?.status === 'posted' && can('party_notes', 'cancel') && <Button variant="danger" onClick={() => cancel(view)}><Ban className="h-4 w-4" /> إلغاء</Button>}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /> طباعة</Button>
+          <PrintButton module="party_notes">طباعة</PrintButton>
         </>}>
         {view && (
           <div className="space-y-3 text-sm">

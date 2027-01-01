@@ -129,10 +129,6 @@ const guardedAll = (path: string, module: string, el: JSX.Element, action = 'vie
   path, element: <ProtectedRoute module={module} action={action} allBranches />, children: [{ index: true, element: w(el) }],
 })
 
-const guardedRoles = (path: string, module: string, roles: string[], el: JSX.Element) => ({
-  path, element: <ProtectedRoute module={module} roles={roles} />, children: [{ index: true, element: w(el) }],
-})
-
 const router = createBrowserRouter([
   { element: <AuthLayout />, children: [
     { path: '/login', element: w(<LoginPage />) },
@@ -166,7 +162,7 @@ const router = createBrowserRouter([
     guarded('/requests/:id', 'requests', <RequestDetailPage />),
     guarded('/transfers', 'transfers', <TransfersListPage />),
     guarded('/transfers/:id', 'transfers', <TransferDetailPage />),
-    guardedRoles('/inventory/warehouse-transfer', 'transfers', ['warehouse_manager', 'super_admin', 'head_office'], <WarehouseTransferPage />),
+    guardedAll('/inventory/warehouse-transfer', 'transfers', <WarehouseTransferPage />, 'create'),
     guarded('/inventory/batches', 'inventory', <BatchesPage />),
 
     // المشتريات
@@ -195,7 +191,7 @@ const router = createBrowserRouter([
     guarded('/cashbox', 'cashbox', <CashboxPage />),
     guarded('/branch-accounts', 'branch_accounts', <BranchAccountsPage />),
     guarded('/taxes', 'taxes', <TaxesPage />),
-    guardedRoles('/profit-loss', 'profit_loss', ['super_admin', 'accountant'], <ProfitLossPage />),
+    guarded('/profit-loss', 'profit_loss', <ProfitLossPage />),
     guarded('/accounting/chart', 'accounting', <ChartOfAccountsPage />),
     guarded('/accounting/journal', 'accounting', <JournalPage />),
     guarded('/accounting/ledger', 'accounting', <LedgerPage />),
@@ -222,7 +218,7 @@ const router = createBrowserRouter([
     guarded('/bad-debts', 'bad_debts', <BadDebtsPage />),
     guarded('/loans', 'loans', <LoansPage />),
     guarded('/custody', 'custody', <CustodyPage />),
-    guarded('/zakat-vat', 'vat_returns', <ZakatVatPage />),
+    { path: '/zakat-vat', element: <ProtectedRoute anyOf={['vat_returns', 'zakat']} />, children: [{ index: true, element: w(<ZakatVatPage />) }] },
     guarded('/accounting/amortization', 'amortization', <AmortizationPage />),
 
     // الموظفون

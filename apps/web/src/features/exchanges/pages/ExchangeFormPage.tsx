@@ -1,3 +1,4 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,7 +9,7 @@ import { toast } from '@/store/toast.store'
 import { usePosTaxTypes } from '@/hooks/useTaxMode'
 import { useAuth } from '@/store/auth.store'
 import { useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
-import { fmtMoney, fmtNum, round2 } from '@/lib/formatters'
+import { fmtMoney, round2 } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ProductPicker, type PickedProduct } from '@/components/shared/ProductPicker'
 import { InvoicePicker } from '@/components/shared/InvoicePicker'
@@ -35,7 +36,7 @@ export default function ExchangeFormPage() {
     queryKey: ['exchange-invoice', invId], enabled: !!invId,
     queryFn: async () => {
       const { data, error } = await supabase.from('sales_invoices')
-        .select('id,invoice_no,status,customer_id,remaining,total,tax_amount,tax_scope,prices_include_tax,items:sales_invoice_items(id,qty,line_total,product:products(name))').eq('id', invId).single()
+        .select('id,invoice_no,status,customer_id,remaining,total,tax_amount,tax_scope,prices_include_tax,items:sales_invoice_items(id,product_id,qty,line_total,product:products(name))').eq('id', invId).single()
       if (error) throw error
       return data
     },
@@ -123,8 +124,8 @@ export default function ExchangeFormPage() {
                 const left = Number(i.qty) - (prev?.[i.id] ?? 0)
                 return (
                   <div key={i.id} className="grid grid-cols-[1fr_100px_140px] items-center gap-2 rounded-xl border border-cream-300 p-2.5 text-sm">
-                    <div>{i.product?.name}<div className="text-xs text-brand-300">المتاح للإرجاع: {fmtNum(left)}</div></div>
-                    <Input type="number" min={0} max={left} disabled={left <= 0} placeholder="الكمية" value={rQty[i.id] || ''} onChange={(e) => setRQty({ ...rQty, [i.id]: Math.min(Number(e.target.value), left) })} />
+                    <div>{i.product?.name}<div className="text-xs text-brand-300">المتاح للإرجاع: <Qty id={i.product_id} v={left} /></div></div>
+                    <QtyInput id={i.product_id} max={left} disabled={left <= 0} placeholder="الكمية" value={rQty[i.id] || ''} onValue={(v) => setRQty({ ...rQty, [i.id]: v })} />
                     <Select value={rCond[i.id] ?? 'resalable'} onChange={(e) => setRCond({ ...rCond, [i.id]: e.target.value })}><option value="resalable">صالح للبيع</option><option value="damaged">تالف</option></Select>
                   </div>
                 )
@@ -139,7 +140,7 @@ export default function ExchangeFormPage() {
               {given.map((g, k) => (
                 <div key={g.product.id} className="grid grid-cols-[1fr_100px_120px_auto] items-center gap-2 rounded-xl border border-cream-300 p-2.5 text-sm">
                   <b>{g.product.name}</b>
-                  <Input type="number" min={1} step="any" value={g.qty} onChange={(e) => setGiven(given.map((x, i) => (i === k ? { ...x, qty: Number(e.target.value) } : x)))} />
+                  <QtyInput id={g.product.id} value={g.qty} onValue={(qty) => setGiven(given.map((x, i) => (i === k ? { ...x, qty } : x)))} />
                   <Input type="number" min={0} step="any" value={g.price} onChange={(e) => setGiven(given.map((x, i) => (i === k ? { ...x, price: Number(e.target.value) } : x)))} />
                   <button className="p-2 text-red-500" onClick={() => setGiven(given.filter((_, i) => i !== k))}><Trash2 className="h-4 w-4" /></button>
                 </div>

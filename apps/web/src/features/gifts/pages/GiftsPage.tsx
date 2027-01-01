@@ -1,3 +1,4 @@
+import { Qty } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gift, Plus, Trash2 } from 'lucide-react'
@@ -98,7 +99,7 @@ export default function GiftsPage() {
     { key: 'issued_at', header: 'التاريخ', render: (r) => fmtDateTime(r.issued_at) },
     { key: 'branch', header: 'الفرع / البوث', render: (r) => r.branch?.name },
     { key: 'product', header: 'المنتج', render: (r) => <b>{r.product?.name}</b> },
-    { key: 'qty', header: 'العدد', render: (r) => fmtNum(r.qty) },
+    { key: 'qty', header: 'العدد', render: (r) => <Qty id={r.product_id} v={r.qty} /> },
     { key: 'recipient', header: 'المستلم', render: (r) => [r.recipient_name, r.recipient_phone].filter(Boolean).join(' · ') || '—' },
     { key: 'issuer', header: 'صرفها', render: (r) => r.issuer?.full_name ?? '—' },
     { key: 'note', header: 'ملاحظة', render: (r) => r.note ?? '' },

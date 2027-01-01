@@ -1,3 +1,4 @@
+import { Qty } from '@/components/shared/Qty'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Boxes, Coins, Scale, TrendingUp, Users, Wallet } from 'lucide-react'
@@ -27,7 +28,7 @@ export default function BranchDetailPage() {
     },
   })
   const { data: emps } = useQuery({ queryKey: ['branch-employees', id], queryFn: async () => (await supabase.from('employees').select('id,full_name,job_title,status').eq('branch_id', id!).order('full_name')).data ?? [] })
-  const { data: stock } = useQuery({ queryKey: ['branch-low', id], queryFn: async () => (await supabase.from('v_low_stock').select('product_name,qty_on_hand,is_out').eq('branch_id', id!).limit(10)).data ?? [] })
+  const { data: stock } = useQuery({ queryKey: ['branch-low', id], queryFn: async () => (await supabase.from('v_low_stock').select('product_id,product_name,qty_on_hand,is_out').eq('branch_id', id!).limit(10)).data ?? [] })
   const { data: tr } = useQuery({ queryKey: ['branch-transfers', id], queryFn: async () => (await supabase.from('stock_transfers').select('transfer_no,status,total_wholesale_value').eq('to_branch_id', id!).order('created_at', { ascending: false }).limit(6)).data ?? [] })
 
   if (!b) return <DetailSkeleton />
@@ -54,7 +55,7 @@ export default function BranchDetailPage() {
         <div><h3 className="mb-2 text-sm font-bold text-brand-700">الموظفون</h3>
           <DataTable rows={emps} columns={[{ key: 'n', header: 'الاسم', render: (r: any) => <b>{r.full_name}</b> }, { key: 'j', header: 'الوظيفة', render: (r: any) => r.job_title ?? '—' }, { key: 's', header: 'الحالة', render: (r: any) => <Badge tone={r.status === 'active' ? 'green' : 'gray'}>{r.status === 'active' ? 'نشط' : 'غير نشط'}</Badge> }] as Column<any>[]} /></div>
         <div><h3 className="mb-2 text-sm font-bold text-brand-700">مخزون منخفض / نافد</h3>
-          <DataTable rows={stock} rowKey={(r: any) => r.product_name} columns={[{ key: 'p', header: 'المنتج', render: (r: any) => r.product_name }, { key: 'q', header: 'الكمية', render: (r: any) => <Badge tone={r.is_out ? 'red' : 'amber'}>{fmtNum(r.qty_on_hand)}</Badge> }] as Column<any>[]} /></div>
+          <DataTable rows={stock} rowKey={(r: any) => r.product_name} columns={[{ key: 'p', header: 'المنتج', render: (r: any) => r.product_name }, { key: 'q', header: 'الكمية', render: (r: any) => <Badge tone={r.is_out ? 'red' : 'amber'}><Qty id={r.product_id} v={r.qty_on_hand} /></Badge> }] as Column<any>[]} /></div>
         <div><h3 className="mb-2 text-sm font-bold text-brand-700">آخر التحويلات الواردة</h3>
           <DataTable rows={tr} rowKey={(r: any) => r.transfer_no} columns={[{ key: 'n', header: 'الرقم', render: (r: any) => <span dir="ltr">{r.transfer_no}</span> }, { key: 'v', header: 'القيمة', render: (r: any) => fmtMoney(r.total_wholesale_value) }, { key: 's', header: 'الحالة', render: (r: any) => r.status }] as Column<any>[]} /></div>
       </div>

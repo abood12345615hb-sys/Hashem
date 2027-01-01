@@ -1,8 +1,10 @@
+import { PrintButton } from '@/components/shared/PrintButton'
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useRun } from '@/hooks/useRun'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Check, PackageCheck, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { Ban, Check, PackageCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
@@ -128,7 +130,7 @@ export default function PurchaseOrdersPage() {
               {lines.map((l, i) => (
                 <tr key={l.product_id}>
                   <td className="p-2 font-semibold">{l.name}</td>
-                  <td className="p-2"><Input type="number" min={0} step="any" className="!w-20" value={l.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} /></td>
+                  <td className="p-2"><QtyInput id={l.product_id} className="!w-20" value={l.qty} onValue={(qty) => upd(i, { qty })} /></td>
                   <td className="p-2"><Input type="number" min={0} step="any" className="!w-24" value={l.unit_cost} onChange={(e) => upd(i, { unit_cost: Number(e.target.value) })} /></td>
                   <td className="p-2"><Input type="number" min={0} step="any" className="!w-20" value={l.discount} onChange={(e) => upd(i, { discount: Number(e.target.value) })} /></td>
                   <td className="p-2"><Input type="number" min={0} step="any" className="!w-16" value={l.tax_rate} onChange={(e) => upd(i, { tax_rate: Number(e.target.value) })} /></td>
@@ -154,7 +156,7 @@ export default function PurchaseOrdersPage() {
           {['approved', 'partially_received'].includes(view.status) && can('purchases', 'create') && <Button variant="gold" onClick={() => nav(`/purchases/new?po=${view.id}`)}><PackageCheck className="h-4 w-4" /> استلام البضاعة</Button>}
           {view.status === 'partially_received' && can('purchase_orders', 'approve') && <Button variant="secondary" onClick={() => act(view, 'received')}>إقفال دون الباقي</Button>}
           {['draft', 'approved', 'partially_received'].includes(view.status) && can('purchase_orders', 'cancel') && <Button variant="danger" onClick={() => act(view, 'cancelled')}><Ban className="h-4 w-4" /></Button>}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="purchase_orders" />
         </>}>
         {view && (
           <div id="report-print" className="space-y-3 text-sm">
@@ -166,7 +168,7 @@ export default function PurchaseOrdersPage() {
               <div><span className="text-brand-400">المستلم: </span>{view.branch?.name}</div>
             </div>
             <table className="w-full text-xs"><thead className="bg-cream-100"><tr><th className="p-2 text-start">المنتج</th><th className="p-2 text-start">المطلوب</th><th className="p-2 text-start">المستلم</th><th className="p-2 text-start">السعر</th><th className="p-2 text-start">الإجمالي</th></tr></thead>
-              <tbody>{(view.items ?? []).map((i: any) => <tr key={i.id} className="border-t border-cream-200"><td className="p-2">{i.product?.name}</td><td className="p-2">{fmtNum(i.qty)}</td><td className={`p-2 ${Number(i.received_qty) < Number(i.qty) ? 'text-amber-700' : 'text-emerald-700'}`}>{fmtNum(i.received_qty)}</td><td className="p-2">{Number(i.unit_cost)}</td><td className="p-2">{money(Number(i.line_total), view.currency_code)}</td></tr>)}</tbody></table>
+              <tbody>{(view.items ?? []).map((i: any) => <tr key={i.id} className="border-t border-cream-200"><td className="p-2">{i.product?.name}</td><td className="p-2"><Qty id={i.product_id} v={i.qty} /></td><td className={`p-2 ${Number(i.received_qty) < Number(i.qty) ? 'text-amber-700' : 'text-emerald-700'}`}><Qty id={i.product_id} v={i.received_qty} /></td><td className="p-2">{Number(i.unit_cost)}</td><td className="p-2">{money(Number(i.line_total), view.currency_code)}</td></tr>)}</tbody></table>
             <div className="text-end text-base font-bold">الإجمالي: {money(Number(view.total), view.currency_code)}</div>
             {view.note && <div className="rounded-lg bg-cream-50 p-2 text-xs">{view.note}</div>}
           </div>

@@ -18,6 +18,12 @@ export function LF({ value, onChange, editable, w = 14, type = 'text', placehold
 }) {
   if (editable) {
     if (children) return <select className="letter-blank" style={{ width: `${w}ch` }} value={value} onChange={(e) => onChange?.(e.target.value)}>{children}</select>
+    if (type === 'date') return (
+      <span style={{ position: 'relative', display: 'inline-block', width: `${w}ch`, maxWidth: '100%' }}>
+        <input className="letter-blank date-input" style={{ width: '100%' }} type="date" value={value} onChange={(e) => onChange?.(e.target.value)} />
+        <span aria-hidden className="date-text pointer-events-none absolute inset-0 flex items-center justify-center font-bold"><bdi dir="ltr">{value ? value.replace(/-/g, '/') : 'yyyy/mm/dd'}</bdi></span>
+      </span>
+    )
     return <input className="letter-blank" style={{ width: `${w}ch` }} type={type} value={value} placeholder={placeholder} inputMode={type === 'number' ? 'numeric' : undefined}
       onChange={(e) => onChange?.(e.target.value)} />
   }

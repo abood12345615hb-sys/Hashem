@@ -1,17 +1,22 @@
+import { PrintButton } from '@/components/shared/PrintButton'
+import { qtySum, useWeights } from '@/hooks/useWeights'
+import { withCardTax } from '@/store/cart.store'
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Printer, RotateCcw } from 'lucide-react'
+import { ArrowRight, RotateCcw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useOpenShift, usePaymentMethods } from '@/hooks/useLookups'
 import { useAuth } from '@/store/auth.store'
-import { fmtDateTime, fmtMoney, fmtNum } from '@/lib/formatters'
+import { fmtDateTime, fmtMoney, fmtNum, round2 } from '@/lib/formatters'
 import { SALE_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ReceiptModal, receiptQty, type ReceiptData } from '@/components/shared/Receipt'
+import { ReceiptModal, type ReceiptData } from '@/components/shared/Receipt'
 import { DataTable, type Column } from '@/components/data/DataTable'
 import { StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +25,7 @@ import { Input, Select, Field } from '@/components/ui/Field'
 import { DetailSkeleton } from '@/components/ui/Skeleton'
 
 export default function InvoiceDetailPage() {
+  const weights = useWeights()
   const { id } = useParams()
   const qc = useQueryClient()
   const { can } = usePermission()
@@ -41,7 +47,7 @@ export default function InvoiceDetailPage() {
         .select('*, branch:branches(name), customer:customers(name,phone), seller:employees!sold_by(full_name), items:sales_invoice_items(id,invoice_id,product_id,qty,unit_price,discount,tax_rate,line_total,created_at, product:products(name,barcode)), pays:sales_payments(amount,received_amount,method:payment_methods(name))')
         .eq('id', id!).single()
       if (error) throw error
-      return data
+      return (await withEmployees([data]))[0]
     },
   })
 
@@ -76,13 +82,16 @@ export default function InvoiceDetailPage() {
   const netAfter = Number(inv.total) - returnsValue
   const paidAfter = Number(inv.paid_amount) - refundedCash
 
+  // ضريبة المتبقي الآجل: تُضاف عند التحصيل، وتظهر هنا للموظف فقط (لا تُطبع)
+  const creditTax = round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining))
+
   const toReceipt = (): ReceiptData => ({
     invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, branch: inv.branch?.name, cashier: inv.seller?.full_name, customer: inv.customer?.name,
-    items: inv.items.map((i: any) => ({ name: i.product?.name, qty: Number(i.qty), unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+    items: inv.items.map((i: any) => ({ product_id: i.product_id, name: i.product?.name, qty: Number(i.qty), unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
     subtotal: Number(inv.subtotal), discount: Number(inv.discount), tax_amount: Number(inv.tax_amount), total: Number(inv.total),
     paid_amount: Number(inv.paid_amount), change_amount: Number(inv.change_amount), remaining: Number(inv.remaining),
     payments: inv.pays.map((p: any) => ({ method: p.method?.name, amount: Number(p.amount) })),
-    note: inv.note,
+    note: inv.note, credit_tax: creditTax,
     ...(returnsValue > 0 ? { returns_total: returnsValue, refunded: refundedCash, net_after_returns: netAfter } : {}),
   })
 
@@ -100,12 +109,12 @@ export default function InvoiceDetailPage() {
 
   const cols: Column<any>[] = [
     { key: 'p', header: 'المنتج', render: (i) => i.product?.name },
-    { key: 'qty', header: 'الكمية', render: (i) => fmtNum(i.qty) },
+    { key: 'qty', header: 'الكمية', render: (i) => <Qty id={i.product_id} v={i.qty} /> },
     { key: 'unit_price', header: 'السعر', render: (i) => fmtMoney(i.unit_price) },
     { key: 'discount', header: 'الخصم', render: (i) => fmtMoney(i.discount) },
     { key: 'tax_rate', header: 'الضريبة %', render: (i) => fmtNum(i.tax_rate) },
     { key: 'line_total', header: 'الإجمالي', render: (i) => <b>{fmtMoney(i.line_total)}</b> },
-    { key: 'ret', header: 'مرتجع', render: (i) => (returned?.[i.id] ? fmtNum(returned[i.id]) : '—') },
+    { key: 'ret', header: 'مرتجع', render: (i) => (returned?.[i.id] ? <Qty id={i.product_id} v={returned[i.id]} /> : '—') },
   ]
 
   const canReturn = can('returns', 'create') && inv.status !== 'cancelled' && inv.status !== 'returned'
@@ -115,7 +124,7 @@ export default function InvoiceDetailPage() {
       <PageHeader title={`فاتورة ${inv.invoice_no}`} subtitle={fmtDateTime(inv.invoice_date)}
         actions={<>
           <Link to="/sales" className="btn border border-stone-300 bg-surface text-stone-700"><ArrowRight className="h-4 w-4" /> رجوع</Link>
-          <Button variant="secondary" onClick={() => setReceipt(toReceipt())}><Printer className="h-4 w-4" /> طباعة</Button>
+          <PrintButton module="sales" onClick={() => setReceipt(toReceipt())}>طباعة</PrintButton>
           {canReturn && <Button variant="danger" onClick={() => setReturnOpen(true)}><RotateCcw className="h-4 w-4" /> مرتجع</Button>}
         </>} />
 
@@ -130,7 +139,7 @@ export default function InvoiceDetailPage() {
       <DataTable columns={cols} rows={inv.items} footer={
         <tr>
           <td className="px-3 py-3 sm:px-4">إجمالي الكمية</td>
-          <td className="px-3 py-3 text-base text-brand-800 sm:px-4">{fmtNum(receiptQty(inv.items))}</td>
+          <td className="px-3 py-3 text-base text-brand-800 sm:px-4">{qtySum(weights, inv.items)}</td>
           <td colSpan={3} />
           <td className="px-3 py-3 sm:px-4">{fmtMoney(inv.items.reduce((s: number, i: any) => s + Number(i.line_total), 0))}</td>
           <td />
@@ -160,7 +169,7 @@ export default function InvoiceDetailPage() {
           {refundedCash > 0 && <div className="mt-1 flex justify-between border-t pt-1 text-sm font-bold"><span>صافي المدفوع بعد المرتجعات</span><span>{fmtMoney(paidAfter)}</span></div>}
         </div>
         <div className="card space-y-1 p-4 text-sm">
-          <div className="flex justify-between"><span>إجمالي الكمية</span><b>{fmtNum(receiptQty(inv.items))}</b></div>
+          <div className="flex justify-between"><span>إجمالي الكمية</span><b>{qtySum(weights, inv.items)}</b></div>
           <div className="flex justify-between"><span>المجموع</span><span>{fmtMoney(inv.subtotal)}</span></div>
           <div className="flex justify-between"><span>الخصم</span><span>{fmtMoney(inv.discount)}</span></div>
           <div className="flex justify-between"><span>الضريبة</span><span>{fmtMoney(inv.tax_amount)}</span></div>
@@ -180,6 +189,10 @@ export default function InvoiceDetailPage() {
             </>
           )}
           {Number(inv.remaining) > 0 && <div className="flex justify-between text-red-600"><span>المتبقي</span><b>{fmtMoney(inv.remaining)}</b></div>}
+          {creditTax > 0 && <>
+            <div className="flex justify-between text-amber-700"><span>الضريبة المحتسبة على الآجل (للعرض فقط)</span><b>{fmtMoney(creditTax)}</b></div>
+            <div className="flex justify-between text-amber-700"><span>المطلوب عند التحصيل (مع الضريبة)</span><b>{fmtMoney(Number(inv.remaining) + creditTax)}</b></div>
+          </>}
         </div>
       </div>
 
@@ -194,7 +207,7 @@ export default function InvoiceDetailPage() {
             return (
               <div key={i.id} className="grid grid-cols-[1fr_90px_130px] items-center gap-2 rounded-lg border border-cream-300 p-2 text-sm">
                 <div>{i.product?.name}<div className="text-xs text-stone-400">المتاح للإرجاع: {fmtNum(left)}</div></div>
-                <Input type="number" min={0} max={left} disabled={left <= 0} placeholder="الكمية" value={qtys[i.id] || ''} onChange={(e) => setQtys({ ...qtys, [i.id]: Math.min(Number(e.target.value), left) })} />
+                <QtyInput id={i.product_id} max={left} disabled={left <= 0} placeholder="الكمية" value={qtys[i.id] || ''} onValue={(v) => setQtys({ ...qtys, [i.id]: v })} />
                 <Select value={conds[i.id] ?? 'resalable'} onChange={(e) => setConds({ ...conds, [i.id]: e.target.value })}>
                   <option value="resalable">صالح للبيع</option><option value="damaged">تالف</option>
                 </Select>

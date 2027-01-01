@@ -1,3 +1,5 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
+import { qtySum, useWeights } from '@/hooks/useWeights'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
@@ -6,7 +8,7 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
 import { usePermission } from '@/hooks/usePermission'
-import { fmtDate, fmtMoney, fmtNum, toISODate } from '@/lib/formatters'
+import { fmtDate, fmtMoney, toISODate } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { BranchSelect } from '@/components/shared/BranchSelect'
 import { StatCard } from '@/components/shared/StatCard'
@@ -26,6 +28,7 @@ export const LOSS: Record<string, [string, 'red' | 'blue' | 'purple' | 'gray']> 
 }
 
 export default function DamagedItemsPage() {
+  const weights = useWeights()
   const qc = useQueryClient()
   const { can, seesAllBranches } = usePermission()
   const myBranch = useAuth((s) => s.profile?.branch_id) ?? ''
@@ -58,7 +61,7 @@ export default function DamagedItemsPage() {
     },
   })
   const total = (data ?? []).reduce((s: number, r: any) => s + Number(r.total_value ?? 0), 0)
-  const qtyBy = (t: string) => (data ?? []).filter((r: any) => r.loss_type === t).reduce((s: number, r: any) => s + Number(r.qty), 0)
+  const qtyBy = (t: string) => qtySum(weights, (data ?? []).filter((r: any) => r.loss_type === t) as any[])
 
   const save = async () => {
     if (!product || !(Number(qty) > 0)) return toast.error('اختر المنتج وأدخل كمية صحيحة')
@@ -75,7 +78,7 @@ export default function DamagedItemsPage() {
   const cols: Column<any>[] = [
     { key: 'damaged_at', header: 'التاريخ', render: (r) => fmtDate(r.damaged_at) },
     { key: 'product', header: 'المنتج', render: (r) => <b>{r.product?.name}</b> },
-    { key: 'qty', header: 'الكمية', render: (r) => fmtNum(r.qty) },
+    { key: 'qty', header: 'الكمية', render: (r) => <Qty id={r.product_id} v={r.qty} /> },
     { key: 'branch', header: 'الفرع / المخزن', render: (r) => r.branch?.name },
     { key: 'loss_type', header: 'النوع', render: (r) => <Badge tone={LOSS[r.loss_type]?.[1] ?? 'gray'}>{LOSS[r.loss_type]?.[0] ?? r.loss_type}</Badge> },
     { key: 'reason', header: 'السبب', render: (r) => r.reason ?? '—' },
@@ -95,7 +98,7 @@ export default function DamagedItemsPage() {
         <Select value={filterType} onChange={(e) => setFilterType(e.target.value)}><option value="">كل الأنواع</option>{Object.entries(LOSS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select>
       </div>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {Object.entries(LOSS).map(([k, v]) => <StatCard key={k} label={v[0]} value={fmtNum(qtyBy(k))} sub="حبة" />)}
+        {Object.entries(LOSS).map(([k, v]) => <StatCard key={k} label={v[0]} value={qtyBy(k)} />)}
         {canCost && <StatCard label="إجمالي القيمة" value={fmtMoney(total)} tone="red" />}
       </div>
       <DataTable columns={cols} rows={data} loading={isLoading} />
@@ -115,7 +118,7 @@ export default function DamagedItemsPage() {
               ))}
             </div>
           </Field>
-          <Field label="الكمية *"><Input type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+          <Field label="الكمية *"><QtyInput id={product?.id} value={qty} onValue={(v) => setQty(v ? String(v) : '')} /></Field>
           <Field label={lossType === 'other' ? 'السبب *' : 'السبب / التفاصيل'}><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <p className="text-xs text-brand-400">تُخصم الكمية من المخزون تلقائياً وتُسجَّل في الحسابات حسب النوع (تالف، تستر، مسروقات).</p>
         </div>

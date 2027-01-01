@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withEmployees } from '@/lib/employeeNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -51,7 +52,7 @@ export default function ExpensesPage() {
       if (catFilter) q = q.eq('category_id', catFilter)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withEmployees(data ?? [])
     },
   })
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Save, ShieldCheck, Users } from 'lucide-react'
+import { Lock, Plus, Save, ShieldCheck, Users } from 'lucide-react'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import { errMsg } from '@/lib/errors'
@@ -12,18 +12,8 @@ import { Modal } from '@/components/ui/Modal'
 import { Field, Input } from '@/components/ui/Field'
 import { HeaderSkeleton, Skeleton, TableSkeleton } from '@/components/ui/Skeleton'
 
-const ACTIONS: [string, string][] = [['view', 'عرض'], ['create', 'إضافة'], ['update', 'تعديل'], ['delete', 'حذف'], ['print', 'طباعة'], ['export', 'تصدير'], ['approve', 'اعتماد'], ['cancel', 'إلغاء']]
-const MODULES: Record<string, string> = {
-  dashboard: 'لوحة التحكم', sales_chart: 'حركة المبيعات (لوحة التحكم)', products: 'المنتجات', categories: 'التصنيفات', inventory: 'المخزون', costs: 'تكلفة الشراء (عرض)', wholesale: 'سعر الجملة (عرض)', gifts: 'الهدايا', kiosk_permits: 'أذونات البوثات', online_stock: 'مخزون الأونلاين', analytics: 'تحليل الإدارة', sod: 'فصل المهام', discounts: 'تجاوز حد الخصم (اعتماد)', pricing: 'التسعيرة', requests: 'طلبات البضاعة', transfers: 'التحويلات', stock_counts: 'الجرد', damaged: 'التالف',
-  suppliers: 'الموردون', purchases: 'المشتريات', pos: 'نقطة البيع', sales: 'الفواتير', customers: 'العملاء', returns: 'المرتجعات', exchanges: 'الاستبدال', shifts: 'الورديات',
-  expenses: 'المصروفات', income: 'الإيرادات الأخرى', cashbox: 'الصندوق', branch_accounts: 'حسابات الفروع', taxes: 'الضرائب', profit_loss: 'الأرباح والخسائر', accounting: 'المحاسبة',
-  vouchers: 'سندات القبض والصرف', cheques: 'الشيكات', fixed_assets: 'الأصول الثابتة', budgets: 'الموازنات', stock_adjustments: 'تسويات المخزون',
-  employees: 'الموظفون', payroll: 'الرواتب', commissions: 'العمولات', reports: 'التقارير', branches: 'الفروع', users: 'المستخدمون', roles: 'الأدوار', audit: 'سجل العمليات', settings: 'الإعدادات',
-  currencies: 'العملات', sales_orders: 'عروض وأوامر البيع', purchase_orders: 'أوامر الشراء', supplier_bills: 'فواتير الموردين', party_notes: 'الإشعارات المدينة والدائنة',
-  fund_transfers: 'التحويل بين الصناديق', custody: 'العُهد', loans: 'القروض', bad_debts: 'الديون المعدومة', vat_returns: 'الإقرار الضريبي', zakat: 'الزكاة',
-  amortization: 'المقدم والمؤجل', attendance: 'الحضور', leaves: 'الإجازات',
-}
 
+import { ACTIONS, MODULES, hintFor, lockedFor } from '../matrix'
 import { UserPermissionsModal } from '../components/UserPermissionsModal'
 
 export default function RolesPage() {
@@ -33,7 +23,7 @@ export default function RolesPage() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [original, setOriginal] = useState<Set<string>>(new Set())
   const [newOpen, setNewOpen] = useState(false)
-  const [nr, setNr] = useState({ code: '', name: '', description: '' })
+  const [nr, setNr] = useState({ code: '', name: '', description: '', all_branches: false })
   const [busy, setBusy] = useState(false)
   const canEdit = can('roles', 'update')
   const [editUser, setEditUser] = useState<any | null>(null)
@@ -72,12 +62,12 @@ export default function RolesPage() {
   }
   const toggleRow = (m: string) => {
     if (!canEdit || locked) return
-    const ids = ACTIONS.map(([a]) => idOf.get(`${m}:${a}`)).filter(Boolean) as string[]
+    const ids = ACTIONS.filter(([a]) => !lockedFor(role, m, a)).map(([a]) => idOf.get(`${m}:${a}`)).filter(Boolean) as string[]
     const all = ids.every((i) => checked.has(i)); const s = new Set(checked); ids.forEach((i) => (all ? s.delete(i) : s.add(i))); setChecked(s)
   }
   const toggleCol = (a: string) => {
     if (!canEdit || locked) return
-    const ids = Object.keys(MODULES).map((m) => idOf.get(`${m}:${a}`)).filter(Boolean) as string[]
+    const ids = Object.keys(MODULES).filter((m) => !lockedFor(role, m, a)).map((m) => idOf.get(`${m}:${a}`)).filter(Boolean) as string[]
     const all = ids.every((i) => checked.has(i)); const s = new Set(checked); ids.forEach((i) => (all ? s.delete(i) : s.add(i))); setChecked(s)
   }
 
@@ -88,15 +78,15 @@ export default function RolesPage() {
     const add = [...checked].filter((i) => !original.has(i)), del = [...original].filter((i) => !checked.has(i))
     if (add.length) { const { error } = await supabase.from('role_permissions').insert(add.map((permission_id) => ({ role_id: roleId, permission_id }))); if (error) { setBusy(false); return toast.error(errMsg(error)) } }
     if (del.length) { const { error } = await supabase.from('role_permissions').delete().eq('role_id', roleId).in('permission_id', del); if (error) { setBusy(false); return toast.error(errMsg(error)) } }
-    setBusy(false); toast.success('تم حفظ الصلاحيات (تسري عند إعادة دخول المستخدمين)')
+    setBusy(false); toast.success('تم حفظ الصلاحيات — تسري في الخادم فوراً، وتتحدث قوائم المستخدمين خلال دقيقتين')
     qc.invalidateQueries({ queryKey: ['role-permissions', roleId] })
   }
 
   const createRole = async () => {
     if (!nr.code || !nr.name) return toast.error('الرمز والاسم مطلوبان')
-    const { data, error } = await supabase.from('roles').insert({ code: nr.code.trim().toLowerCase(), name: nr.name, description: nr.description || null }).select('id').single()
+    const { data, error } = await supabase.from('roles').insert({ code: nr.code.trim().toLowerCase(), name: nr.name, description: nr.description || null, all_branches: nr.all_branches }).select('id').single()
     if (error) return toast.error(errMsg(error))
-    toast.success('تم إنشاء الدور'); setNewOpen(false); setNr({ code: '', name: '', description: '' }); qc.invalidateQueries({ queryKey: ['roles'] }); setRoleId(data.id)
+    toast.success('تم إنشاء الدور'); setNewOpen(false); setNr({ code: '', name: '', description: '', all_branches: false }); qc.invalidateQueries({ queryKey: ['roles'] }); setRoleId(data.id)
   }
 
   if (!roles || !perms) return <><HeaderSkeleton actions={1} /><div className="mb-4 flex gap-2 overflow-hidden">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-28 shrink-0 !rounded-xl" />)}</div><TableSkeleton rows={12} cols={8} /></>
@@ -146,7 +136,8 @@ export default function RolesPage() {
           })}
         </div>
       </div>
-      <h3 className="mb-2 text-sm font-bold text-brand-800">صلاحيات الدور (تسري على كل مستخدميه)</h3>
+      <h3 className="text-sm font-bold text-brand-800">صلاحيات الدور (تسري على كل مستخدميه)</h3>
+      <p className="mb-2 text-xs text-brand-400">كل خانة هنا لها أثر فعلي. الحذف النهائي لمدير النظام فقط، والقفل يعني أن العملية غير متاحة لهذا الدور. مرّر المؤشر فوق الخانة لمعرفة ما تفتحه.</p>
 
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
@@ -157,10 +148,10 @@ export default function RolesPage() {
             {Object.entries(MODULES).map(([m, label]) => (
               <tr key={m} className="hover:bg-cream-50">
                 <td className="px-4 py-2"><button className="font-semibold text-brand-700 hover:text-gold-700" onClick={() => toggleRow(m)}>{label}</button></td>
-                {ACTIONS.map(([a]) => {
-                  const id = idOf.get(`${m}:${a}`)
-                  return <td key={a} className="px-3 py-2 text-center">{id
-                    ? <input type="checkbox" className="h-[18px] w-[18px] accent-brand-700" disabled={!canEdit || locked} checked={locked || checked.has(id)} onChange={() => toggle(id)} />
+                {ACTIONS.map(([a, l]) => {
+                  const id = idOf.get(`${m}:${a}`), lock = lockedFor(role, m, a)
+                  return <td key={a} className="px-3 py-2 text-center" title={lock ?? hintFor(m, a)}>{id && lock ? <Lock className="mx-auto h-4 w-4 text-brand-200" aria-label={lock} /> : id
+                    ? <input type="checkbox" aria-label={`${label} — ${l}`} className="h-[18px] w-[18px] accent-brand-700" disabled={!canEdit || locked} checked={locked || checked.has(id)} onChange={() => toggle(id)} />
                     : <span className="text-brand-200">—</span>}</td>
                 })}
               </tr>
@@ -169,7 +160,7 @@ export default function RolesPage() {
         </table>
       </div>
 
-      {editUser && role && <UserPermissionsModal user={editUser} roleName={role.name} rolePerms={original} perms={perms} modules={MODULES} actions={ACTIONS}
+      {editUser && role && <UserPermissionsModal user={editUser} role={role} rolePerms={original} perms={perms} modules={MODULES} actions={ACTIONS}
         onClose={() => setEditUser(null)} />}
 
       <Modal open={newOpen} onClose={() => setNewOpen(false)} title="دور جديد" size="sm" footer={<><Button variant="secondary" onClick={() => setNewOpen(false)}>إلغاء</Button><Button onClick={createRole}>إنشاء</Button></>}>
@@ -177,7 +168,8 @@ export default function RolesPage() {
           <Field label="الاسم *"><Input value={nr.name} onChange={(e) => setNr({ ...nr, name: e.target.value })} /></Field>
           <Field label="الرمز (إنجليزي) *" hint="مثال: supervisor"><Input dir="ltr" value={nr.code} onChange={(e) => setNr({ ...nr, code: e.target.value })} /></Field>
           <Field label="الوصف"><Input value={nr.description} onChange={(e) => setNr({ ...nr, description: e.target.value })} /></Field>
-          <p className="text-xs text-brand-300">بعد الإنشاء حدّد صلاحياته من الجدول. لجعل الدور يرى كل الفروع غيّر `all_branches` من قاعدة البيانات.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-brand-700" checked={nr.all_branches} onChange={(e) => setNr({ ...nr, all_branches: e.target.checked })} /> يرى كل الفروع (دون تحديد: فرعه فقط)</label>
+          <p className="text-xs text-brand-300">بعد الإنشاء حدّد صلاحياته من الجدول.</p>
         </div>
       </Modal>
     </>

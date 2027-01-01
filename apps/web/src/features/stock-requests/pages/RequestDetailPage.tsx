@@ -1,3 +1,4 @@
+import { Qty, QtyInput } from '@/components/shared/Qty'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,12 +8,11 @@ import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
 import { useMainWarehouse } from '@/hooks/useLookups'
-import { fmtDateTime, fmtNum } from '@/lib/formatters'
+import { fmtDateTime } from '@/lib/formatters'
 import { REQUEST_STATUS } from '@/lib/status'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Field'
 import { askConfirm } from '@/store/confirm.store'
 import { DetailSkeleton } from '@/components/ui/Skeleton'
 
@@ -20,9 +20,10 @@ export default function RequestDetailPage() {
   const { id } = useParams()
   const nav = useNavigate()
   const qc = useQueryClient()
-  const { can, isTopManager } = usePermission()
+  const { can, canDecideRequests, seesAllBranches } = usePermission()
   const { data: main } = useMainWarehouse()
-  const [approved, setApproved] = useState<Record<string, number>>({})
+  // الكمية التي يحددها مدير المخزن لكل بند ('' = لم تُحدد بعد)
+  const [approved, setApproved] = useState<Record<string, number | ''>>({})
   const [busy, setBusy] = useState(false)
 
   const { data: req, isLoading } = useQuery({
@@ -54,20 +55,26 @@ export default function RequestDetailPage() {
   })
 
   useEffect(() => {
-    // افتراضياً: المعتمد = الأقل من المطلوب والمتوفر (غير المتوفر يُرفض تلقائياً)
-    if (req) setApproved(Object.fromEntries(req.items.map((i: any) => [i.id, Number(i.qty_approved ?? Math.min(Number(i.qty_requested), Math.max(mainStock?.[i.product_id] ?? Number(i.qty_requested), 0)))])))
+    // ما طُلب بوزن محدد: المعتمد = الأقل من المطلوب والمتوفر. وما طُلب بالاسم فقط: يكتب مدير المخزن الكمية (وغير المتوفر = 0)
+    if (req) setApproved(Object.fromEntries(req.items.map((i: any) => {
+      const avail = mainStock ? Math.max(mainStock[i.product_id] ?? 0, 0) : Infinity
+      return [i.id, i.qty_approved != null ? Number(i.qty_approved) : i.qty_requested != null ? Math.min(Number(i.qty_requested), avail) : avail <= 0 ? 0 : '']
+    })))
   }, [req, mainStock])
 
   if (isLoading || !req) return <DetailSkeleton />
 
-  const canDecide = isTopManager && can('requests', 'approve') && ['new', 'under_review'].includes(req.status)
-  const canTransfer = isTopManager && can('transfers', 'create') && ['approved', 'partially_approved'].includes(req.status)
+  const canDecide = canDecideRequests && ['new', 'under_review'].includes(req.status)
+  const canTransfer = canDecideRequests && can('transfers', 'create') && ['approved', 'partially_approved'].includes(req.status)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['requests'] })
 
   const approve = async () => {
+    const missing = req.items.find((i: any) => approved[i.id] === '' || approved[i.id] == null)
+    if (missing) return toast.error(`حدد كمية «${missing.product?.name}» — اكتب 0 إن كنت لن ترسله`)
+    if (!req.items.some((i: any) => Number(approved[i.id]) > 0)) return toast.error('كل الكميات صفر — استخدم «رفض الطلب كاملاً»')
     setBusy(true)
-    const items = req.items.map((i: any) => ({ item_id: i.id, qty_approved: approved[i.id] ?? 0 }))
+    const items = req.items.map((i: any) => ({ item_id: i.id, qty_approved: approved[i.id] || 0 }))
     const { data, error } = await supabase.rpc('fn_approve_request', { p_request: req.id, p_items: items })
     setBusy(false)
     if (error) return toast.error(errMsg(error))
@@ -108,23 +115,24 @@ export default function RequestDetailPage() {
           <table className="w-full text-sm">
             <thead className="bg-cream-200 text-xs text-brand-700"><tr>
               <th className="px-3 py-2.5 text-start">المنتج</th><th className="px-3 text-start">المطلوب</th>
-              <th className="px-3 text-start">متاح بالمخزن</th><th className="px-3 text-start">المعتمد</th><th className="px-3 text-start">القرار</th><th className="px-3 text-start">ملاحظة</th></tr></thead>
+              {seesAllBranches && <th className="px-3 text-start">متاح بالمخزن</th>}<th className="px-3 text-start">{canDecide ? 'الكمية التي سترسلها' : 'المعتمد'}</th><th className="px-3 text-start">القرار</th><th className="px-3 text-start">ملاحظة</th></tr></thead>
             <tbody className="divide-y divide-cream-200">
               {req.items.map((i: any) => (
                 <tr key={i.id}>
                   <td className="px-3 py-2.5 font-semibold">{i.product?.name}</td>
-                  <td className="px-3">{fmtNum(i.qty_requested)}</td>
-                  <td className="px-3 text-stone-500">{fmtNum(mainStock?.[i.product_id] ?? 0)}</td>
+                  <td className="px-3">{i.qty_requested == null ? <span className="text-xs text-stone-500">بالاسم فقط</span> : <Qty id={i.product_id} v={i.qty_requested} />}</td>
+                  {seesAllBranches && <td className="px-3 text-stone-500"><Qty id={i.product_id} v={mainStock?.[i.product_id] ?? 0} /></td>}
                   <td className="px-3">
                     {canDecide
-                      ? <Input type="number" min={0} max={Number(i.qty_requested)} step="any" className="!w-24" value={approved[i.id] ?? 0}
-                          onChange={(e) => setApproved({ ...approved, [i.id]: Math.min(Number(e.target.value), Number(i.qty_requested)) })} />
-                      : <b>{i.qty_approved == null ? '—' : fmtNum(i.qty_approved)}</b>}
+                      ? <QtyInput id={i.product_id} className="!w-24" aria-label={`كمية ${i.product?.name}`} placeholder="الكمية" value={approved[i.id] ?? ''}
+                          max={Math.min(Math.max(mainStock?.[i.product_id] ?? 0, 0), i.qty_requested == null ? Infinity : Number(i.qty_requested))}
+                          onValue={(v, raw) => setApproved({ ...approved, [i.id]: raw === '' ? '' : v })} />
+                      : <b>{i.qty_approved == null ? '—' : <Qty id={i.product_id} v={i.qty_approved} />}</b>}
                   </td>
                   <td className="px-3">{(() => {
                     const avail = mainStock?.[i.product_id] ?? 0
-                    const d = i.decision ?? (canDecide ? (avail <= 0 ? 'rejected' : avail < Number(i.qty_requested) ? 'partial' : 'approved') : null)
-                    return d ? <Badge tone={d === 'approved' ? 'green' : d === 'partial' ? 'amber' : 'red'}>{d === 'approved' ? 'مقبول' : d === 'partial' ? 'جزئي (المتوفر)' : 'غير متوفر — مرفوض'}</Badge> : '—'
+                    const d = i.decision ?? (canDecide ? (avail <= 0 ? 'rejected' : i.qty_requested == null ? null : avail < Number(i.qty_requested) ? 'partial' : 'approved') : null)
+                    return d ? <Badge tone={d === 'approved' ? 'green' : d === 'partial' ? 'amber' : 'red'}>{d === 'approved' ? 'مقبول' : d === 'partial' ? 'جزئي' : Number(i.decision ? i.qty_available : avail) > 0 ? 'مرفوض' : 'غير متوفر — مرفوض'}</Badge> : '—'
                   })()}</td>
                   <td className="px-3 text-stone-500">{i.note ?? ''}</td>
                 </tr>
@@ -132,8 +140,8 @@ export default function RequestDetailPage() {
             </tbody>
           </table>
           <div className="flex flex-wrap justify-end gap-2 border-t border-cream-200 p-3">
-            {canDecide && <><span className="me-auto self-center text-xs text-brand-400">عند الاعتماد يُرفض تلقائياً كل منتج غير متوفر في المخزن الرئيسي، ويُقبل المتوفر.</span>
-              <Button variant="danger" loading={busy} onClick={reject}>رفض الطلب كاملاً</Button><Button variant="success" loading={busy} onClick={approve}><Check className="h-4 w-4" /> اعتماد المتوفر</Button></>}
+            {canDecide && <><span className="me-auto self-center text-xs text-brand-400">حدد كمية كل منتج من المخزن الرئيسي. اكتب 0 لما لن يُرسل، وغير المتوفر يُرفض تلقائياً.</span>
+              <Button variant="danger" loading={busy} onClick={reject}>رفض الطلب كاملاً</Button><Button variant="success" loading={busy} onClick={approve}><Check className="h-4 w-4" /> اعتماد الكميات</Button></>}
             {canTransfer && <Button loading={busy} onClick={createTransfer}><Truck className="h-4 w-4" /> إنشاء تحويل من المخزن الرئيسي</Button>}
           </div>
         </div>

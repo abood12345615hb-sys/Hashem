@@ -1,6 +1,6 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Printer } from 'lucide-react'
 import { usePermission } from '@/hooks/usePermission'
 import { fmtFc, fmtMoney, sumBy, toISODate } from '@/lib/formatters'
 import { useCurrencyInfo } from '@/hooks/useLookups'
@@ -45,7 +45,7 @@ export default function AgingPage() {
         actions={<>
           <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className="w-40" />
           {tab === 'ar' && seesAllBranches && <BranchSelect includeAll value={branch} onChange={setBranch} className="w-44" />}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       <Tabs tabs={[['ar', 'ذمم العملاء'], ['ap', 'ذمم الموردين']] as const} value={tab} onChange={setTab} />
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-6">

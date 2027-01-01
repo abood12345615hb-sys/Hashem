@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { employeeNames } from '@/lib/employeeNames'
 import { Select } from '@/components/ui/Field'
 import { withCardTax } from '@/store/cart.store'
 
@@ -20,6 +21,7 @@ export function PartySelect({ type, value, onChange, className, placeholder }: {
     queryKey: ['party-select', type],
     staleTime: 60_000,
     queryFn: async () => {
+      if (type === 'employee') return (await employeeNames()).filter((e) => e.active) as any[]
       const { data, error } = await supabase.from(s.table).select(`id,${s.label}`).eq(s.filter[0], s.filter[1] as any).order(s.label)
       if (error) throw error
       return (data ?? []) as any[]

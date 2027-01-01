@@ -22,7 +22,8 @@ interface CartState {
   /** أمر بيع/عرض سعر محمَّل في السلة: يُغلق تلقائياً عند إتمام البيع */
   salesOrder: { id: string; no: string } | null
   loadOrder: (o: { id: string; no: string; customer: CartCustomer | null; headerDiscount: number; items: Omit<CartItem, 'max_qty'>[] }) => void
-  add: (item: Omit<CartItem, 'qty' | 'discount'>) => string | null
+  /** step: الكمية المضافة في كل ضغطة (1، أو أقل لمنتج وزن تبقى منه أقل من كيلو) */
+  add: (item: Omit<CartItem, 'qty' | 'discount'>, step?: number) => string | null
   setQty: (id: string, qty: number) => void
   setDiscount: (id: string, d: number) => void
   setPrice: (id: string, p: number) => void
@@ -41,14 +42,14 @@ export const useCart = create<CartState>((set, get) => ({
     salesOrder: { id: o.id, no: o.no }, customer: o.customer, headerDiscount: o.headerDiscount,
     items: o.items.map((i) => ({ ...i, max_qty: Number.MAX_SAFE_INTEGER })),
   }),
-  add: (item) => {
+  add: (item, step = 1) => {
     const ex = get().items.find((i) => i.product_id === item.product_id)
-    const nextQty = (ex?.qty ?? 0) + 1
+    const nextQty = round2((ex?.qty ?? 0) + step)
     if (nextQty > item.max_qty) return 'الكمية المتاحة غير كافية'
     set({
       items: ex
         ? get().items.map((i) => (i.product_id === item.product_id ? { ...i, qty: nextQty } : i))
-        : [...get().items, { ...item, qty: 1, discount: 0 }],
+        : [...get().items, { ...item, qty: step, discount: 0 }],
     })
     return null
   },

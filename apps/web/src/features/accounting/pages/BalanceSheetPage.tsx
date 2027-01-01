@@ -1,5 +1,5 @@
+import { PrintButton } from '@/components/shared/PrintButton'
 import { useMemo, useState } from 'react'
-import { Printer } from 'lucide-react'
 import clsx from 'clsx'
 import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/store/auth.store'
@@ -69,7 +69,7 @@ export default function BalanceSheetPage() {
           {cmp ? <Input type="date" title="تاريخ المقارنة" value={cmp} onChange={(e) => setCmp(e.target.value)} className="w-40" />
             : <Button variant="secondary" onClick={() => setCmp(`${new Date(asOf).getFullYear() - 1}-12-31`)}>مقارنة</Button>}
           {cmp && <Button variant="ghost" onClick={() => setCmp('')}>إلغاء المقارنة</Button>}
-          <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /></Button>
+          <PrintButton module="accounting" />
         </>} />
       {isLoading ? <ReportSkeleton sections={3} lines={4} /> : (<>
         <div className={clsx('mx-auto mb-4 max-w-2xl rounded-xl border p-3 text-center text-sm font-semibold', model.diff === 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700')}>

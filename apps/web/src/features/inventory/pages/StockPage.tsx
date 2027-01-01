@@ -1,3 +1,5 @@
+import { Qty } from '@/components/shared/Qty'
+import { qtySum, useWeights } from '@/hooks/useWeights'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, Layers, Coins, AlertTriangle, PackageX, Search } from 'lucide-react'
@@ -17,6 +19,7 @@ import { useCanViewCost } from '@/lib/costs'
 
 /** المخزن الرئيسي (mode=main) أو مخزون الفروع (mode=branches) */
 export function StockPage({ mode }: { mode: 'main' | 'branches' }) {
+  const weights = useWeights()
   const { data: main } = useMainWarehouse()
   const { seesAllBranches } = usePermission()
   const canCost = useCanViewCost()
@@ -66,7 +69,7 @@ export function StockPage({ mode }: { mode: 'main' | 'branches' }) {
     (!search || `${r.product_name} ${r.barcode ?? ''} ${r.sku}`.toLowerCase().includes(search.toLowerCase())) &&
     (!onlyLow || stockColor(r.branch_id, Number(r.qty_on_hand)) !== 'green'))
 
-  const totalQty = rows.reduce((s, r) => s + Number(r.qty_on_hand), 0)
+  const totalQty = qtySum(weights, rows.map((r) => ({ product_id: r.product_id, qty: r.qty_on_hand })))
   const totalVal = rows.reduce((s, r) => s + Number(r.stock_value), 0)
 
   const cols: Column<any>[] = [
@@ -75,10 +78,10 @@ export function StockPage({ mode }: { mode: 'main' | 'branches' }) {
     { key: 'barcode', header: 'الباركود', render: (r) => <span dir="ltr" className="text-xs">{r.barcode ?? '—'}</span> },
     { key: 'qty_on_hand', header: 'الكمية الحالية', render: (r) => {
       const c = stockColor(r.branch_id, Number(r.qty_on_hand))
-      return <Badge tone={c === 'red' ? 'red' : c === 'yellow' ? 'amber' : 'green'}>{fmtNum(r.qty_on_hand)}</Badge>
+      return <Badge tone={c === 'red' ? 'red' : c === 'yellow' ? 'amber' : 'green'}><Qty id={r.product_id} v={r.qty_on_hand} /></Badge>
     } },
-    { key: 'qty_reserved', header: 'محجوزة للتحويلات', render: (r) => fmtNum(r.qty_reserved) },
-    { key: 'qty_available', header: 'المتاحة', render: (r) => <b>{fmtNum(r.qty_available)}</b> },
+    { key: 'qty_reserved', header: 'محجوزة للتحويلات', render: (r) => <Qty id={r.product_id} v={r.qty_reserved} /> },
+    { key: 'qty_available', header: 'المتاحة', render: (r) => <b><Qty id={r.product_id} v={r.qty_available} /></b> },
     ...(canCost ? [
       { key: 'avg_cost', header: 'التكلفة', render: (r: any) => fmtMoney(r.avg_cost) },
       { key: 'stock_value', header: 'قيمة المخزون', render: (r: any) => fmtMoney(r.stock_value) },
@@ -91,7 +94,7 @@ export function StockPage({ mode }: { mode: 'main' | 'branches' }) {
         actions={mode === 'branches' && seesAllBranches && <BranchSelect includeAll onlyBranches value={branchId} onChange={setBranchId} className="w-52" />} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="إجمالي المنتجات" value={fmtNum(rows.length)} icon={Boxes} />
-        <StatCard label="إجمالي الكميات" value={fmtNum(totalQty)} icon={Layers} tone="blue" />
+        <StatCard label="إجمالي الكميات" value={totalQty} icon={Layers} tone="blue" />
         {canCost && <StatCard label="قيمة المخزون" value={fmtMoney(totalVal)} icon={Coins} tone="green" />}
         <StatCard label="أصفر / أحمر" value={`${rows.filter((r) => stockColor(r.branch_id, Number(r.qty_on_hand)) === 'yellow').length} / ${rows.filter((r) => stockColor(r.branch_id, Number(r.qty_on_hand)) === 'red').length}`} icon={AlertTriangle} tone="red" />
       </div>

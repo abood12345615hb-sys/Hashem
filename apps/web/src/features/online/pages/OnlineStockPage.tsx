@@ -1,3 +1,5 @@
+import { QtyInput } from '@/components/shared/Qty'
+import { qtyText, useWeights } from '@/hooks/useWeights'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeftRight, Globe, Trash2 } from 'lucide-react'
@@ -19,6 +21,7 @@ interface Line { product: PickedProduct; qty: number }
 
 /** الفرع الأونلاين: كمية مخصصة له تُخصم من المخزن الرئيسي، ويمكن إعادتها */
 export default function OnlineStockPage() {
+  const weights = useWeights()
   const qc = useQueryClient()
   const { can } = usePermission()
   const { data: branches } = useBranches()
@@ -49,7 +52,7 @@ export default function OnlineStockPage() {
     queryKey: ['online-stock', 'history', online], enabled: !!online,
     queryFn: async () => {
       const { data, error } = await supabase.from('online_allocations')
-        .select('id,alloc_no,direction,note,created_at, creator:profiles!created_by(full_name), items:online_allocation_items(qty, product:products(name))')
+        .select('id,alloc_no,direction,note,created_at, creator:profiles!created_by(full_name), items:online_allocation_items(product_id,qty, product:products(name))')
         .eq('branch_id', online).order('created_at', { ascending: false }).limit(200)
       if (error) throw error
       return data ?? []
@@ -79,7 +82,7 @@ export default function OnlineStockPage() {
     { key: 'alloc_no', header: 'الرقم', render: (r) => <span dir="ltr" className="text-xs">{r.alloc_no}</span> },
     { key: 'created_at', header: 'التاريخ', render: (r) => fmtDateTime(r.created_at) },
     { key: 'direction', header: 'الاتجاه', render: (r) => (r.direction === 'to_online' ? <Badge tone="blue">من الرئيسي للأونلاين</Badge> : <Badge tone="amber">إعادة للرئيسي</Badge>) },
-    { key: 'items', header: 'المنتجات', render: (r) => r.items?.map((i: any) => `${i.product?.name} × ${fmtNum(i.qty)}`).join('، ') },
+    { key: 'items', header: 'المنتجات', render: (r) => r.items?.map((i: any) => `${i.product?.name} × ${qtyText(weights, i.product_id, i.qty)}`).join('، ') },
     { key: 'creator', header: 'بواسطة', render: (r) => r.creator?.full_name ?? '—' },
     { key: 'note', header: 'ملاحظة', render: (r) => r.note ?? '' },
   ]
@@ -114,8 +117,8 @@ export default function OnlineStockPage() {
                 {lines.map((l, i) => (
                   <tr key={l.product.id}>
                     <td className="px-3 py-2 font-semibold">{l.product.name}</td>
-                    <td className="px-3 text-brand-500">{fmtNum(avail(l.product.id))}</td>
-                    <td className="px-3"><Input type="number" min={0} step="any" className="!w-24" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} /></td>
+                    <td className="px-3 text-brand-500">{qtyText(weights, l.product.id, avail(l.product.id))}</td>
+                    <td className="px-3"><QtyInput id={l.product.id} className="!w-24" value={l.qty} onValue={(qty) => setLines(lines.map((x, j) => (j === i ? { ...x, qty } : x)))} /></td>
                     <td className="px-2"><button className="text-red-600" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button></td>
                   </tr>
                 ))}

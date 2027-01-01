@@ -16,11 +16,12 @@ const walk = (d) => {
 walk(dist)
 console.log(`✓ تقليص dist: حُذف ${removed} ملف (${(bytes / 1048576).toFixed(2)} MB)`)
 
-// حماية: لا تُغلَّف نسخة بلا قيم ربط Supabase (وإلا تفتح شاشة «مطلوب ربط Supabase» عند العميل)
+// حماية: لا تُغلَّف نسخة لا تتصل بالخادم المحدد في apps/web/.env.production (أو VITE_SUPABASE_URL)
+const env = fs.readFileSync(new URL('../apps/web/.env.production', import.meta.url), 'utf8')
+const url = (process.env.VITE_SUPABASE_URL || /^VITE_SUPABASE_URL=(.*)$/m.exec(env)?.[1] || '').trim()
 const js = fs.readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.js'))
-const linked = js.some((f) => /https:\/\/(?!xxxx\.)[a-z0-9]+\.supabase\.co/.test(fs.readFileSync(path.join(dist, 'assets', f), 'utf8')))
-if (!linked) {
-  console.error('✗ البناء لا يحتوي عنوان Supabase — تأكد من apps/web/.env.production أو VITE_SUPABASE_URL')
+if (!/^https:\/\//.test(url) || !js.some((f) => fs.readFileSync(path.join(dist, 'assets', f), 'utf8').includes(url))) {
+  console.error(`✗ البناء لا يحتوي عنوان الخادم ${url || '(غير محدد)'} — تأكد من apps/web/.env.production`)
   process.exit(1)
 }
-console.log('✓ البناء مربوط بـ Supabase')
+console.log(`✓ البناء مربوط بالخادم ${url}`)
