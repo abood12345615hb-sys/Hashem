@@ -174,6 +174,17 @@ html.dark {
   #print-area.receipt80 { max-width: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
+/* عرض الفاتورة في الوضع الداكن: كل بياناتها بيضاء على الشاشة فقط.
+   الطباعة وPDF ينسخان #print-area خارج .receipt-view فتبقى بألوان التصميم */
+@media screen {
+  html.dark .receipt-view #print-area, html.dark .receipt-view #print-area :is(.text-stone-500, [class*='text-[#']) { color: #fff; }
+  html.dark .receipt-view #print-area :is(hr, tr, [class*='border']) { border-color: rgb(255 255 255 / .55); }
+  html.dark .receipt-view #print-area img { filter: grayscale(1) invert(1) brightness(1.8); }
+  html.dark .receipt-view #print-area svg { filter: brightness(0) invert(1); }
+  /* ورقة A4 الرسمية بيضاء دائماً، فيبقى نصها داكناً */
+  html.dark #print-area.a4, html.dark #print-area.a4 .text-stone-500 { color: #2b1a0b; }
+}
+
 /* ───── تطوير التصميم: حركات وهياكل تحميل وبطاقات ───── */
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
@@ -255,6 +266,7 @@ html.dark .tile-gold { background-image: linear-gradient(135deg, #5a4820, #8a6c2
 html.dark .tile-green { background-image: linear-gradient(135deg, rgba(16,185,129,.22), rgba(16,185,129,.12)); color: #6ee7b7; }
 html.dark .tile-red { background-image: linear-gradient(135deg, rgba(239,68,68,.24), rgba(239,68,68,.12)); color: #fca5a5; }
 /* نصوص رمادية */
+html.dark .text-amber-900 { color: #fde68a; }
 html.dark .text-stone-400 { color: #9d8b73; }
 html.dark .text-stone-500 { color: #b4a28a; }
 html.dark .text-stone-600 { color: #c9b9a1; }

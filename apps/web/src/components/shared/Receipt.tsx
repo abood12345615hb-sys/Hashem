@@ -87,13 +87,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
         <Button disabled={!done} onClick={() => (isNative() ? void share() : void printArea('print-area', a4 ? 'a4' : 'receipt'))}><Printer className="h-4 w-4" /> طباعة</Button>
       </>}>
 
-      {!!data.credit_tax && (
-        <div className="no-print mb-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-900">
-          <div className="flex justify-between"><span>الضريبة المحتسبة على الآجل</span><b>{fmtMoney(data.credit_tax)}</b></div>
-          <div className="flex justify-between"><span>المطلوب عند التحصيل (مع الضريبة)</span><b>{fmtMoney(data.remaining + data.credit_tax)}</b></div>
-          <div className="mt-0.5 text-xs">للعرض على الجهاز فقط — لا تُطبع في الفاتورة</div>
-        </div>
-      )}
+      <StaffSummary data={data} />
       {animate && (
         <div className="relative z-10 mx-auto -mb-1 w-full max-w-[330px] rounded-t-2xl bg-gradient-to-b from-brand-800 to-brand-950 px-4 pb-3 pt-3 text-cream-100 shadow-lg">
           <div className="flex items-center justify-between text-xs">
@@ -110,7 +104,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
       {canHide && <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={noPrice} onChange={(e) => setNoPrice(e.target.checked)} /> فاتورة بدون أسعار (للتسويات)</label>}
       {a4 && <style>{`#print-area.a4{background:#fff url(/branding/letterhead-a4.webp) top center/100% auto no-repeat;aspect-ratio:210/297;padding:36% 8% 20%}
 @media print{@page{size:A4;margin:0}#print-area.a4{width:210mm!important;max-width:none;height:297mm;padding:76mm 16mm 42mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`}</style>}
-      <div className={clsx('mx-auto overflow-hidden', a4 ? 'max-w-[560px]' : animate && 'max-w-[330px]')}>
+      <div className={clsx('mx-auto overflow-hidden', a4 ? 'max-w-[560px]' : 'receipt-view', !a4 && animate && 'max-w-[330px]')}>
         <div id="print-area"
           className={clsx('mx-auto w-full bg-surface leading-5', animate && 'paper-out border-x border-b border-cream-300 pb-3 shadow-md', animate && done && '!animate-none',
             a4 ? 'a4 text-[12px]' : 'receipt80 max-w-[320px] px-3 text-[12.5px] font-medium text-[#2b1a0b]')}>
@@ -140,12 +134,9 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           </table>
           <hr className="my-2 border-dashed" />
           {!noPrice && <>
-          <Row l="المجموع" v={fmtMoney(data.total - data.tax_amount + data.discount)} />
+          {/* فاتورة العميل بلا ذكر للضريبة: المجموع يشمل ما حُصّل منها، وتفصيلها للموظف في StaffSummary */}
+          <Row l="المجموع" v={fmtMoney(data.total + data.discount)} />
           {data.discount > 0 && <Row l="الخصم" v={`- ${fmtMoney(data.discount)}`} />}
-          {data.tax_amount > 0 && <>
-            {data.discount > 0 && <Row l="الإجمالي قبل الضريبة" v={fmtMoney(data.total - data.tax_amount)} />}
-            <Row l="ضريبة القيمة المضافة" v={`+ ${fmtMoney(data.tax_amount)}`} />
-          </>}
           <div className="flex justify-between border-t border-dashed pt-1 text-sm font-bold"><span>الصافي</span><span>{fmtMoney(data.total)}</span></div>
           {!!data.returns_total && <>
             <Row l="المرتجعات" v={`- ${fmtMoney(data.returns_total)}`} />
@@ -191,6 +182,23 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** ملخص الموظف أعلى الفاتورة: المجموع قبل الضريبة وبعدها والمتبقي معها — على الشاشة فقط، خارج منطقة الطباعة وملف PDF */
+function StaffSummary({ data }: { data: ReceiptData }) {
+  const credit = data.credit_tax ?? 0
+  if (!(data.tax_amount > 0 || credit > 0)) return null
+  const rows: [string, number][] = [
+    ...(data.returns_total ? [] : [['المجموع بدون الضريبة', data.total - data.tax_amount], ['المجموع مع الضريبة', data.total + credit]] as [string, number][]),
+    ...(data.remaining > 0 ? [['المتبقي مع الضريبة', data.remaining + credit]] as [string, number][] : []),
+  ]
+  if (!rows.length) return null
+  return (
+    <div className="no-print mb-2 space-y-0.5 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-900">
+      {rows.map(([l, v]) => <div key={l} className="flex justify-between"><span>{l}</span><b>{fmtMoney(v)}</b></div>)}
+      <div className="text-xs">للموظف فقط — لا تظهر في الطباعة</div>
+    </div>
   )
 }
 
