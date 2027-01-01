@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# يعمل كل دقيقتين: يسحب فرع hostinger-trial، ويثبّت أو يطبّق الجديد فقط.
+# يعمل كل دقيقتين: يسحب فرع main، ويثبّت أو يطبّق الجديد فقط.
 set -uo pipefail
 exec 9>/run/hashem-agent.lock; flock -n 9 || exit 0
 SRC=${SRC:-/opt/hashem-src}; SB=${SB:-/opt/supabase}
-git -C "$SRC" fetch -q --depth 1 origin hostinger-trial && git -C "$SRC" reset -q --hard FETCH_HEAD
+git -C "$SRC" fetch -q --depth 1 origin main && git -C "$SRC" reset -q --hard FETCH_HEAD
 rev=$(git -C "$SRC" rev-parse HEAD)
 [ "$(cat "$SB/.deployed" 2>/dev/null)" = "$rev" ] && exit 0
 # محاولة فاشلة لا تُكرَّر على نفس الإصدار أكثر من 3 مرات
