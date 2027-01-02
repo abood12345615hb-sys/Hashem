@@ -22,7 +22,7 @@ export interface ReceiptData {
   note?: string | null
   /** بعد المرتجعات (إن وُجدت): قيمة المرتجعات، والمبلغ المُسترد للعميل، وصافي الفاتورة بعدها */
   returns_total?: number; refunded?: number; net_after_returns?: number
-  /** ضريبة المتبقي الآجل: تظهر للموظف على الشاشة فقط ولا تدخل الإيصال المطبوع ولا ملف PDF */
+  /** ضريبة المتبقي الآجل: لا تدخل صافي الفاتورة، وتُضاف إلى سطر المتبقي المطبوع لأن العميل يدفعها عند السداد */
   credit_tax?: number
 }
 
@@ -134,7 +134,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           </table>
           <hr className="my-2 border-dashed" />
           {!noPrice && <>
-          {/* فاتورة العميل بلا ذكر للضريبة: المجموع يشمل ما حُصّل منها، وتفصيلها للموظف في StaffSummary */}
+          {/* فاتورة العميل لا تفصّل الضريبة: المجموع يشمل ما حُصّل منها، والمتبقي الآجل وحده يُكتب «مع الضريبة»، والتفصيل للموظف في StaffSummary */}
           <Row l="المجموع" v={fmtMoney(data.total + data.discount)} />
           {data.discount > 0 && <Row l="الخصم" v={`- ${fmtMoney(data.discount)}`} />}
           <div className="flex justify-between border-t border-dashed pt-1 text-sm font-bold"><span>الصافي</span><span>{fmtMoney(data.total)}</span></div>
@@ -145,7 +145,7 @@ export function ReceiptModal({ data, onClose, animate = false }: { data: Receipt
           {data.payments?.map((p, k) => <Row key={k} l={p.method} v={fmtMoney(p.amount)} />)}
           {!!data.refunded && <Row l="المُسترد للعميل" v={`- ${fmtMoney(data.refunded)}`} />}
           {data.change_amount > 0 && <Row l="الباقي للعميل" v={fmtMoney(data.change_amount)} />}
-          {data.remaining > 0 && <Row l="المتبقي (آجل)" v={fmtMoney(data.remaining)} />}
+          {data.remaining > 0 && <Row l={data.credit_tax ? 'المتبقي (آجل) مع الضريبة' : 'المتبقي (آجل)'} v={fmtMoney(data.remaining + (data.credit_tax ?? 0))} />}
           </>}
 
           {data.note && <div className="mt-2 whitespace-pre-line break-words rounded border border-dashed border-stone-400 px-2 py-1.5"><b>ملاحظة الفاتورة:</b> {data.note}</div>}

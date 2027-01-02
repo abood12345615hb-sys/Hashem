@@ -82,7 +82,7 @@ export default function InvoiceDetailPage() {
   const netAfter = Number(inv.total) - returnsValue
   const paidAfter = Number(inv.paid_amount) - refundedCash
 
-  // ضريبة المتبقي الآجل: تُضاف عند التحصيل، وتظهر هنا للموظف فقط (لا تُطبع)
+  // ضريبة المتبقي الآجل: تُضاف عند التحصيل؛ تفصيلها هنا للموظف، والفاتورة المطبوعة تكتب المتبقي شاملاً لها
   const creditTax = round2(withCardTax(Number(inv.remaining), Number(inv.credit_tax_rate)) - Number(inv.remaining))
 
   const toReceipt = (): ReceiptData => ({
