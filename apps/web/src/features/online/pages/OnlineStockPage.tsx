@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeftRight, Globe, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -52,10 +53,10 @@ export default function OnlineStockPage() {
     queryKey: ['online-stock', 'history', online], enabled: !!online,
     queryFn: async () => {
       const { data, error } = await supabase.from('online_allocations')
-        .select('id,alloc_no,direction,note,created_at, creator:profiles!created_by(full_name), items:online_allocation_items(product_id,qty, product:products(name))')
+        .select('id,alloc_no,direction,note,created_at,created_by, creator:profiles!created_by(full_name), items:online_allocation_items(product_id,qty, product:products(name))')
         .eq('branch_id', online).order('created_at', { ascending: false }).limit(200)
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { creator: 'created_by' })
     },
   })
 

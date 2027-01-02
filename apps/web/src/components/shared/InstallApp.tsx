@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, X, Share, PlusSquare, MoreHorizontal, Check, Copy, ArrowDown, ArrowUp, ArrowUpCircle, ChevronDown, Globe, Monitor, Smartphone } from 'lucide-react'
 import { t } from '@/lib/i18n'
+import { useDismiss } from '@/hooks/useDismiss'
 import { isIOS, iosBrowser, iosIsRtl, useCanInstall, useInstall, type IosBrowser } from '@/lib/pwaInstall'
 import { toast } from '@/store/toast.store'
 import { DOWNLOADS, devicePlatform, type DevicePlatform } from '@/lib/downloads'
@@ -18,6 +19,7 @@ const SEEN_KEY = 'hashim-install-banner-seen'
 export function InstallButton() {
   const install = useInstall((s) => s.install)
   const [open, setOpen] = useState(false)
+  const box = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const [busy, setBusy] = useState(false)
   const platform = devicePlatform()
   const { latest, available } = useUpdate()
@@ -48,7 +50,7 @@ export function InstallButton() {
   const sorted = [...items].sort((a, b) => Number(b.for.includes(platform)) - Number(a.for.includes(platform)))
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={busy}
@@ -64,7 +66,6 @@ export function InstallButton() {
         <ChevronDown className={`hidden h-3.5 w-3.5 transition sm:block ${open ? 'rotate-180' : ''}`} />
       </button>
 
-      {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
       {open && (
         <div role="menu" className="card fixed inset-x-2 top-16 z-50 overflow-hidden p-1.5 sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-80">
           {available && (

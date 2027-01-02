@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gift, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -53,7 +54,7 @@ export default function GiftsPage() {
       if (filterBranch) q = q.eq('branch_id', filterBranch)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { issuer: 'issued_by' })
     },
   })
 

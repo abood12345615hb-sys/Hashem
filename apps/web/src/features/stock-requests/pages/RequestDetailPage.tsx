@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Truck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -40,7 +41,7 @@ export default function RequestDetailPage() {
     queryKey: ['requests', 'log', id],
     queryFn: async () => {
       const { data } = await supabase.from('stock_request_status_log').select('*, user:profiles!changed_by(full_name)').eq('request_id', id!).order('changed_at')
-      return data ?? []
+      return withNames<any>(data ?? [], { user: 'changed_by' })
     },
   })
   // رصيد المخزن الرئيسي لعرض المتاح بجانب كل بند

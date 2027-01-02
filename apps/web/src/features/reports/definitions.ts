@@ -1,6 +1,7 @@
 import { qtyText, weightsNow } from '@/hooks/useWeights'
 import { supabase } from '@/lib/supabase'
 import { withEmployees } from '@/lib/employeeNames'
+import { withNames } from '@/lib/userNames'
 import { sumBy } from '@/lib/formatters'
 import { fetchCosts } from '@/lib/costs'
 import { REQUEST_STATUS, SALE_STATUS, PAY_STATUS, TRANSFER_STATUS, COMMISSION_STATUS, PAYROLL_STATUS, DAMAGE_SOURCE, MOVEMENT_TYPE, statusLabel } from '@/lib/status'
@@ -189,7 +190,7 @@ export const REPORTS: ReportDef[] = [
     filter: (r, c) => !c.kind || r.status === c.kind,
     cols: [{ key: 'request_no', header: 'رقم الطلب' }, { key: 'created_at', header: 'التاريخ', type: 'datetime' }, { key: 'branch', header: 'الفرع', value: (r) => r.branch?.name }, { key: 'items', header: 'الأصناف', type: 'num', value: (r) => r.items?.length ?? 0 },
       { key: 'status', header: 'الحالة', value: (r) => st(REQUEST_STATUS, r.status) }, { key: 'creator', header: 'أنشأه', value: (r) => r.creator?.full_name }, { key: 'approver', header: 'اعتمده', value: (r) => r.approver?.full_name }],
-    fetch: async (c) => { const t = ts(c); let q = supabase.from('stock_requests').select('*, branch:branches(name), items:stock_request_items(id), creator:profiles!created_by(full_name), approver:profiles!approved_by(full_name)').gte('created_at', t.a).lte('created_at', t.b).order('created_at'); if (c.branch) q = q.eq('branch_id', c.branch); return ok(await q.limit(5000)) } },
+    fetch: async (c) => { const t = ts(c); let q = supabase.from('stock_requests').select('*, branch:branches(name), items:stock_request_items(id), creator:profiles!created_by(full_name), approver:profiles!approved_by(full_name)').gte('created_at', t.a).lte('created_at', t.b).order('created_at'); if (c.branch) q = q.eq('branch_id', c.branch); return withNames(ok(await q.limit(5000)) as any[], { creator: 'created_by', approver: 'approved_by' }) } },
 
   { code: 'request_items', title: 'طلبات البضاعة الواردة للمخزن الرئيسي (تفصيلي)', group: 'المخزون', desc: 'كل صنف طلبه كل فرع أو بوث: المطلوب والمتوفر والمعتمد والمرفوض — للمراجعة والطباعة',
     totals: ['qty_requested', 'qty_approved', 'qty_rejected'],
@@ -208,8 +209,8 @@ export const REPORTS: ReportDef[] = [
     cols: [{ key: 'gift_no', header: 'الرقم' }, { key: 'issued_at', header: 'التاريخ', type: 'datetime' }, { key: 'branch', header: 'الفرع / البوث', value: (r) => r.branch?.name },
       { key: 'product', header: 'المنتج', value: (r) => r.product?.name }, { key: 'qty', header: 'العدد', type: 'num' }, { key: 'recipient_name', header: 'المستلم' },
       { key: 'recipient_phone', header: 'الجوال' }, { key: 'issuer', header: 'صرفها', value: (r) => r.issuer?.full_name }, { key: 'value', header: 'القيمة (تكلفة)', type: 'money', cost: true }],
-    fetch: async (c) => { const t = ts(c); let q = supabase.from('gift_issues').select('id,gift_no,branch_id,product_id,qty,recipient_name,recipient_phone,issued_at, branch:branches(name), product:products(name), issuer:profiles!issued_by(full_name)').gte('issued_at', t.a).lte('issued_at', t.b).order('issued_at'); if (c.branch) q = q.eq('branch_id', c.branch)
-      const rows = ok(await q.limit(5000)); const costs = await fetchCosts('gift_issues', rows.map((r: any) => r.id))
+    fetch: async (c) => { const t = ts(c); let q = supabase.from('gift_issues').select('id,gift_no,branch_id,product_id,qty,recipient_name,recipient_phone,issued_at,issued_by, branch:branches(name), product:products(name), issuer:profiles!issued_by(full_name)').gte('issued_at', t.a).lte('issued_at', t.b).order('issued_at'); if (c.branch) q = q.eq('branch_id', c.branch)
+      const rows = await withNames(ok(await q.limit(5000)) as any[], { issuer: 'issued_by' }); const costs = await fetchCosts('gift_issues', rows.map((r: any) => r.id))
       return rows.map((r: any) => ({ ...r, value: costs[r.id] == null ? null : Number(r.qty) * costs[r.id] })) } },
 
   { code: 'counts', title: 'تقرير الجرد', group: 'المخزون', desc: 'فروقات الجرد المعتمدة',

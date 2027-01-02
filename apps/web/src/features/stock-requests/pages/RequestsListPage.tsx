@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Printer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { usePermission } from '@/hooks/usePermission'
 import { fmtDateTime } from '@/lib/formatters'
 import { REQUEST_STATUS } from '@/lib/status'
@@ -26,7 +27,7 @@ export default function RequestsListPage() {
       if (status) q = q.eq('status', status)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { creator: 'created_by', approver: 'approved_by' })
     },
   })
 

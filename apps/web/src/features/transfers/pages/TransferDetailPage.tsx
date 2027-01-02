@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Barcode, CheckCheck, PackageCheck, Send, Truck, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { toast } from '@/store/toast.store'
 import { askConfirm } from '@/store/confirm.store'
 import { useAuth } from '@/store/auth.store'
@@ -39,7 +40,7 @@ export default function TransferDetailPage() {
         .select('*, from_b:branches!from_branch_id(name), to_b:branches!to_branch_id(name,parent_branch_id), issuer:profiles!issued_by(full_name), receiver:profiles!received_by(full_name), items:stock_transfer_items(id,transfer_id,product_id,qty_sent,qty_received,wholesale_price,diff_qty,diff_note,created_at,layer_id,lot_price, product:products(name,barcode,sku))')
         .eq('id', id!).single()
       if (error) throw error
-      return data
+      return (await withNames<any>([data], { issuer: 'issued_by', receiver: 'received_by' }))[0]
     },
   })
 

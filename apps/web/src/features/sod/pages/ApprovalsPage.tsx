@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Undo2, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -16,6 +17,9 @@ import { Field, Textarea } from '@/components/ui/Field'
 
 type Tab = 'inbox' | 'mine' | 'history'
 const STATUS: Record<string, [string, 'amber' | 'green' | 'red']> = { pending: ['بانتظار الاعتماد', 'amber'], approved: ['معتمد ومنفَّذ', 'green'], rejected: ['مرفوض', 'red'] }
+
+/** أسماء الأنواع لمن لا يقرأ جدول «فصل المهام» (مدير الفرع والبائع…) */
+const MODULE: Record<string, string> = { expense: 'مصروف', purchase: 'فاتورة شراء', voucher_payment: 'سند صرف', fund_transfer: 'تحويل أموال بين الصناديق/البنوك', supplier_bill: 'فاتورة مصروفات مورد', stock_adjustment: 'تسوية مخزون', loss_damage: 'تالف / تستر', loss_theft: 'مسروق / أخرى' }
 
 /** الاعتمادات: من يُنشئ لا يعتمد — كل عملية فوق الحد تنتظر موافقة شخص آخر */
 export default function ApprovalsPage() {
@@ -37,7 +41,7 @@ export default function ApprovalsPage() {
       else r = r.neq('status', 'pending')
       const { data, error } = await r
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { requester: 'requested_by', approver: 'approved_by' })
     },
     enabled: !!me,
   })
@@ -71,7 +75,7 @@ export default function ApprovalsPage() {
 
   const cols: Column<any>[] = [
     { key: 'request_no', header: 'رقم الطلب', render: (r) => <span dir="ltr" className="text-xs">{r.request_no}</span> },
-    { key: 'module', header: 'النوع', render: (r) => <b>{policies.data?.[r.module]?.label ?? r.module}</b> },
+    { key: 'module', header: 'النوع', render: (r) => <b>{policies.data?.[r.module]?.label ?? MODULE[r.module] ?? r.module}</b> },
     { key: 'summary', header: 'التفاصيل', render: (r) => <span className="text-sm">{r.summary}</span> },
     { key: 'amount', header: 'القيمة', render: (r) => <div><b>{fmtMoney(r.amount)}</b>{policies.data?.[r.module] && <div className="text-[11px] text-brand-400">الحد {fmtMoney(policies.data[r.module].threshold)}</div>}</div> },
     { key: 'branch', header: 'الفرع', render: (r) => r.branch?.name ?? '—' },

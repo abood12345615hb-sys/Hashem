@@ -63,7 +63,7 @@ export function EmployeesPage() {
 }
 
 export function BranchesPage() {
-  return <CrudPage title="الفروع" table="branches" module="branches" select="*, parent:branches!parent_branch_id(name)" orderBy="name" ascending searchKeys={['name', 'code']} rowLink={(r) => `/branches/${r.id}`}
+  return <CrudPage title="الفروع" table="branches" module="branches" select="*, parent:parent_branch_id(name)" orderBy="name" ascending searchKeys={['name', 'code']} rowLink={(r) => `/branches/${r.id}`}
     columns={[{ key: 'code', label: 'الرمز' }, { key: 'name', label: 'الفرع' }, { key: 'type', label: 'النوع', render: (r) => (r.type === 'main_warehouse' ? 'مخزن رئيسي' : r.is_kiosk ? 'بوث' : r.is_online ? 'أونلاين' : 'فرع') }, { key: 'parent', label: 'يتبع', render: (r) => r.parent?.name ?? '—' }, { key: 'phone', label: 'الهاتف' }, { key: 'is_active', label: 'الحالة' }]}
     fields={[{ name: 'code', label: 'الرمز', required: true }, { name: 'name', label: 'الاسم', required: true },
       { name: 'is_kiosk', label: 'هذا بوث (يتبع المخزن الرئيسي تلقائياً)', type: 'checkbox', default: false },

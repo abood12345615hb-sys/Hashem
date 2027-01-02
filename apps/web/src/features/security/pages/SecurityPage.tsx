@@ -97,7 +97,7 @@ export default function SecurityPage() {
 
   return (
     <>
-      <PageHeader title="الأجهزة وسجل الدخول" subtitle="كل دخول يُسجَّل بعنوان IP والجهاز، ويصل تنبيه للإدارة عند الدخول من جهاز جديد" />
+      <PageHeader title="الأجهزة وسجل الدخول" subtitle="كل دخول يُسجَّل بعنوان IP والجهاز، ويصل تنبيه لمدير النظام عند الدخول من جهاز جديد" />
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="بانتظار الموافقة" value={String(pending)} tone={pending ? 'red' : undefined} />
         <StatCard label="الأجهزة المسجلة" value={String(devices?.length ?? 0)} />
@@ -115,7 +115,7 @@ export default function SecurityPage() {
       {tab === 'policy' && (
         <div className="card max-w-2xl space-y-4 p-5 text-sm">
           <h3 className="flex items-center gap-2 font-bold text-brand-800"><ShieldCheck className="h-5 w-5" /> عند الدخول من جهاز جديد</h3>
-          {[['alert', 'تنبيه فقط', 'يُسمح بالدخول ويصل إشعار للإدارة العامة ومدير النظام بالاسم والفرع والجهاز وعنوان IP، ويمكن حظر الجهاز فوراً من هنا.'],
+          {[['alert', 'تنبيه فقط', 'يُسمح بالدخول ويصل إشعار لمدير النظام بالاسم والفرع والجهاز وعنوان IP، ويمكن حظر الجهاز فوراً من هنا.'],
             ['approve', 'موافقة الإدارة (الأكثر أماناً)', 'يُمنع الدخول من أي جهاز جديد حتى تعتمده الإدارة بعد التحقق من صاحب الحساب. الأجهزة المعتمدة حالياً تستمر بالعمل. مدير النظام مستثنى.']].map(([k, t, d]) => (
             <label key={k} className={`flex cursor-pointer gap-3 rounded-xl border p-4 ${policy?.value === k ? 'border-brand-500 bg-brand-50' : 'border-cream-300'}`}>
               <input type="radio" name="pol" className="mt-1 h-4 w-4 accent-brand-700" checked={policy?.value === k} disabled={!can('settings', 'update')} onChange={() => setPolicy(k)} />

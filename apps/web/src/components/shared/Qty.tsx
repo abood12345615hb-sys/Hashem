@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from 'react'
+import clsx from 'clsx'
 import { Input } from '@/components/ui/Field'
 import { fromGrams, qtyText, toGrams, useWeights } from '@/hooks/useWeights'
 
@@ -21,7 +22,8 @@ export function QtyInput({ id, value, onValue, max, ...p }: {
   if (!g) return <Input type="number" min={0} step="any" {...p} max={max} value={empty ? '' : value!} onChange={(e) => onValue(limit(Number(e.target.value)), e.target.value)} />
   return (
     <span className="flex items-center gap-1">
-      <Input type="number" inputMode="numeric" {...p} min={0} step={1} max={max == null ? undefined : toGrams(max, g)} value={empty ? '' : toGrams(value, g)}
+      {/* عرض يكفي 5 خانات: القص يُظهر «2500 جرام» كأنها 500 */}
+      <Input type="number" inputMode="numeric" {...p} className={clsx(p.className, '!min-w-[6rem] !px-2')} min={0} step={1} max={max == null ? undefined : toGrams(max, g)} value={empty ? '' : toGrams(value, g)}
         onChange={(e) => onValue(limit(fromGrams(Number(e.target.value), g)), e.target.value)} />
       <span className="shrink-0 text-xs text-stone-500">جرام</span>
     </span>

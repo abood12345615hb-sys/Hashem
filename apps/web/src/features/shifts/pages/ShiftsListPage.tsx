@@ -2,6 +2,7 @@ import { useDateRange, withinDays } from '@/hooks/useDateRange'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { usePermission } from '@/hooks/usePermission'
 import { fmtDateTime, fmtMoney } from '@/lib/formatters'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -33,7 +34,7 @@ export default function ShiftsListPage() {
       if (status) q = q.eq('status', status)
       const { data, error } = await q
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { cashier: 'user_id' })
     },
   })
   const closed = (data ?? []).filter((s) => s.status === 'closed')
@@ -61,7 +62,7 @@ export default function ShiftsListPage() {
   return (
     <>
       <PageHeader title="الورديات" subtitle={isSuperAdmin ? 'نقاط البيع في كل الفروع (مدير النظام)' : `نقاط البيع في ${profile?.branch.name ?? 'فرعك'} فقط`} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-4 grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         {isSuperAdmin ? <BranchSelect includeAll value={branch} onChange={setBranch} /> : <div className="hidden lg:block" />}

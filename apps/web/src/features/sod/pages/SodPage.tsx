@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -44,9 +45,9 @@ export default function SodPage() {
   const exc = useQuery({
     queryKey: ['sod-exceptions'], enabled: tab === 'exceptions',
     queryFn: async () => {
-      const { data, error } = await supabase.from('sod_exceptions').select('id,rule,ref_table,note,created_at, user:profiles!user_id(full_name)').order('created_at', { ascending: false }).limit(300)
+      const { data, error } = await supabase.from('sod_exceptions').select('id,rule,ref_table,note,created_at,user_id, user:profiles!user_id(full_name)').order('created_at', { ascending: false }).limit(300)
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { user: 'user_id' })
     },
   })
 

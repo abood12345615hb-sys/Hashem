@@ -107,8 +107,8 @@ export default function StockAdjustmentsPage() {
           <div className="space-y-2">
             {items.map((it, i) => (
               <div key={it.product_id} className="grid grid-cols-12 items-center gap-2 rounded-xl border border-cream-300 p-2">
-                <div className="col-span-12 truncate text-sm font-semibold sm:col-span-5">{it.name}</div>
-                <div className="col-span-5 sm:col-span-3"><QtyInput id={it.product_id} inputMode="decimal" placeholder="الكمية" value={it.qty} onValue={(v) => setItem(i, 'qty', v ? String(v) : '')} /></div>
+                <div className="col-span-12 truncate text-sm font-semibold sm:col-span-4">{it.name}</div>
+                <div className="col-span-5 sm:col-span-4"><QtyInput id={it.product_id} inputMode="decimal" placeholder="الكمية" value={it.qty} onValue={(v) => setItem(i, 'qty', v ? String(v) : '')} /></div>
                 {f.kind !== 'decrease' ? <Input className="col-span-5 sm:col-span-3" type="number" inputMode="decimal" min={0} step="any" placeholder="تكلفة الوحدة" value={it.unit_cost} onChange={(e) => setItem(i, 'unit_cost', e.target.value)} /> : <span className="col-span-5 text-xs text-brand-300 sm:col-span-3">تكلفة تلقائية</span>}
                 <button className="col-span-2 flex h-10 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 sm:col-span-1" onClick={() => setItems((s) => s.filter((_, j) => j !== i))}><Trash2 className="mx-auto h-4 w-4" /></button>
               </div>

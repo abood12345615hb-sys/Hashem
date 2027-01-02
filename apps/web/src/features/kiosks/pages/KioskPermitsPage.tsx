@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, LockOpen, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { usePermission } from '@/hooks/usePermission'
@@ -44,10 +45,10 @@ export default function KioskPermitsPage() {
     queryKey: ['kiosk-permits', 'history'],
     queryFn: async () => {
       const { data, error } = await supabase.from('kiosk_permits')
-        .select('id,permit_no,branch_id,starts_on,ends_on,status,note,closed_at,created_at, kiosk:branches(name), opener:profiles!created_by(full_name)')
+        .select('id,permit_no,branch_id,starts_on,ends_on,status,note,closed_at,created_at,created_by, kiosk:branches(name), opener:profiles!created_by(full_name)')
         .order('created_at', { ascending: false }).limit(200)
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { opener: 'created_by' })
     },
   })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['kiosk-permits'] }); qc.invalidateQueries({ queryKey: ['branches'] }) }

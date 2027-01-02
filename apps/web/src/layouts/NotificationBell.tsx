@@ -4,11 +4,13 @@ import { PushToggle } from '@/components/shared/PushToggle'
 import { Bell } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { useDismiss } from '@/hooks/useDismiss'
 import { fmtDateTime } from '@/lib/formatters'
 
 export function NotificationBell() {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
+  const box = useDismiss<HTMLDivElement>(open, () => setOpen(false))
 
   const { data } = useQuery({
     queryKey: ['notifications', 'latest'],
@@ -35,12 +37,11 @@ export function NotificationBell() {
   }
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <button onClick={() => setOpen(!open)} className="relative rounded-lg p-2 text-stone-600 hover:bg-cream-200">
         <Bell className="h-5 w-5" />
         {unread > 0 && <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{unread}</span>}
       </button>
-      {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
       {open && (
         // على الجوال: لوحة مثبتة بعرض الشاشة تحت الشريط العلوي؛ على الشاشات الكبيرة: قائمة منسدلة بجانب الجرس
         <div className="card fixed inset-x-2 top-16 z-50 sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-96">

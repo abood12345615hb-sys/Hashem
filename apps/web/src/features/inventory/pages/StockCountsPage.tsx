@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardCheck, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -38,7 +39,7 @@ export default function StockCountsPage() {
       const { data, error } = await supabase.from('stock_counts')
         .select('*, branch:branches(name), approver:profiles!approved_by(full_name)').order('created_at', { ascending: false }).limit(200)
       if (error) throw error
-      return data ?? []
+      return withNames<any>(data ?? [], { approver: 'approved_by' })
     },
   })
 

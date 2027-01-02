@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { withNames } from '@/lib/userNames'
 import { errMsg } from '@/lib/errors'
 import { toast } from '@/store/toast.store'
 import { useAuth } from '@/store/auth.store'
@@ -57,7 +58,7 @@ export default function DamagedItemsPage() {
       if (error) throw error
       // القيمة (بالتكلفة) لمن يملك صلاحية «تكلفة الشراء» فقط
       const costs = canCost ? await fetchCosts('damaged_items', (data ?? []).map((r: any) => r.id)) : {}
-      return (data ?? []).map((r: any) => ({ ...r, total_value: costs[r.id] == null ? null : Math.round(Number(r.qty) * costs[r.id] * 1000) / 1000 }))
+      return (await withNames<any>(data ?? [], { reporter: 'reported_by' })).map((r: any) => ({ ...r, total_value: costs[r.id] == null ? null : Math.round(Number(r.qty) * costs[r.id] * 1000) / 1000 }))
     },
   })
   const total = (data ?? []).reduce((s: number, r: any) => s + Number(r.total_value ?? 0), 0)
